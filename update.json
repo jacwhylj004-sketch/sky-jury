@@ -1,13 +1,13 @@
 {
-    "build":  5,
-    "name":  "1.5.0",
+    "build":  6,
+    "name":  "1.6.0",
     "shell":  2,
-    "notes":  "Menus and detail screens (Settings, Places, days, hours, sources) are now frosted glass with the moving picture showing behind them, instead of a plain white or black panel.",
+    "notes":  "More of the picture at the top and a slimmer hourly strip. New card order: hourly, next 2 hours, temperature graph, right now, UV and sun, 5 days. Data credits moved to Settings \u003e About. In Settings, How sure is it? comes first and the jury folds open.",
     "files":  [
                   {
                       "path":  "index.html",
-                      "sha256":  "368a951d352940f0829a7b75b16e37dbd4a2f388bb32ab7a35b73f715f836de8",
-                      "size":  3861
+                      "sha256":  "858b4b7ba8e8b31a70991a6389041355200edc2eac782971021f27931da986e6",
+                      "size":  3800
                   },
                   {
                       "path":  "manifest.webmanifest",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "ab94fec5d31b5eb084662baa294842888ec7124a45fc287455e05aa0883bf8ae",
+                      "sha256":  "b2a20e37fd99690e7941dc2c204363a0bf6284485a2cb0066aba209b4cc2c2b3",
                       "size":  1395
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "536953a443893a4f69c1f3c141a9a1f658755d5201b7e254ec06351da9ee9c4e",
-                      "size":  254
+                      "sha256":  "c4535693e8163f19253a965532991f09c37dfc49dd27a29767fcb32814b5c120",
+                      "size":  338
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "38db77fe855b04755c9608c3847f9ca5b317ce32f87eec9e5d33df33069808e4",
-                      "size":  21928
+                      "sha256":  "7d95ba5915d3750750e5835cb5d29c194dd1798432688153466c1692de8319f4",
+                      "size":  22870
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "6502c1cd4557c11bf34ea49b61fce6bc3df92f575b424f86039020458796d0b8",
-                      "size":  70580
+                      "sha256":  "5e51fcf3fe7a02cd6aa71719568d9323221b05081149cbf738d3901f5574b3d1",
+                      "size":  71041
                   },
                   {
                       "path":  "js/chart.js",
@@ -76,8 +76,8 @@
                   },
                   {
                       "path":  "js/sky.js",
-                      "sha256":  "6375c37702ae0f8af3ff69d43fb4439972f966a4255fa7c36b569a10295f006a",
-                      "size":  57835
+                      "sha256":  "8edbd5a6c6565ff03d6aabbf99c010b5cd6d76e3d1e4aab4f90da6f578ac9eae",
+                      "size":  57906
                   },
                   {
                       "path":  "js/update.js",

@@ -125,8 +125,8 @@ a { color: var(--accent); }
 /* layout: one column on the phone (cards in reading order), two on the tablet */
 .layout { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 24px; max-width: 1180px; margin: 0 auto; }
 .col { display: contents; }
-.o-update { order: 0; } .o-hero { order: 1; } .o-hourly { order: 2; } .o-nowcast { order: 3; } .o-daily { order: 4; }
-.o-uv { order: 5; } .o-details { order: 6; } .o-chart { order: 7; } .o-conf { order: 8; } .o-jury { order: 9; } .o-credits { order: 10; }
+.o-update { order: 0; } .o-hero { order: 1; } .o-hourly { order: 2; } .o-nowcast { order: 3; } .o-chart { order: 4; }
+.o-details { order: 5; } .o-uv { order: 6; } .o-daily { order: 7; }
 .layout.empty .card { display: none; }
 @media (min-width: 820px) {
   .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); padding: 0 20px 28px; gap: 16px; align-items: start; }
@@ -139,10 +139,10 @@ a { color: var(--accent); }
 .card-head h2 { margin: 0; }
 .card-foot { margin-top: 8px; }
 .chart-gap { margin-top: 14px; }
-.lead { margin: 0 0 10px; font-size: 15px; line-height: 1.45; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.lead { margin: 0 0 6px; font-size: 14px; line-height: 1.4; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 
 /* now: big type straight on the sky, like a weather window */
-.hero { min-height: calc(min(40vh, 420px) - 64px - var(--sat)); display: flex; flex-direction: column; justify-content: flex-start; padding: 8px 6px 18px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28), 0 2px 16px rgba(0, 0, 0, 0.22); touch-action: pan-y; user-select: none; }
+.hero { min-height: calc(min(55vh, 600px) - 64px - var(--sat)); display: flex; flex-direction: column; justify-content: flex-start; padding: 8px 6px 18px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28), 0 2px 16px rgba(0, 0, 0, 0.22); touch-action: pan-y; user-select: none; }
 .hero-temp { font-size: 108px; font-weight: 300; line-height: 1; letter-spacing: -0.03em; margin-left: -4px; }
 .hero-words { font-size: 24px; font-weight: 500; margin-top: 2px; }
 .hero-hilo { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 17px; margin-top: 6px; }
@@ -181,23 +181,24 @@ a { color: var(--accent); }
 .strip-inner { position: relative; }
 .strip-cols { display: flex; }
 .hour {
-  flex: none; width: 58px; display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative;
-  background: none; border: 0; border-radius: 14px; padding: 18px 0 82px; cursor: pointer;
+  flex: none; width: 50px; display: flex; flex-direction: column; align-items: center; gap: 1px; position: relative;
+  background: none; border: 0; border-radius: 12px; padding: 13px 0 54px; cursor: pointer;
 }
 .hour.sunev { cursor: default; }
 .hour:hover, .day:hover, .src:hover, .pgo:hover { background: var(--bg); }
 .hour.newday::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 8px; border-left: 1px dashed rgba(255, 255, 255, 0.3); }
-.h-day { position: absolute; top: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
-.h-time { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.h-day { position: absolute; top: -3px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+.h-time { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .h-rain, .d-rain { font-size: 12px; color: var(--text-2); display: inline-flex; align-items: center; gap: 2px; min-height: 16px; white-space: nowrap; }
 .h-rain.wet, .d-rain.wet { color: var(--rain); font-weight: 600; }
 .h-rain.dim, .d-rain.dim { opacity: 0.6; }
 .sunev .h-rain { font-size: 11px; }
+.hour.sunev svg { width: 28px; height: 28px; }
 .strip-line { position: absolute; left: 0; bottom: 4px; pointer-events: none; overflow: visible; }
 .sl-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .sl-dot { fill: var(--accent); stroke: rgba(var(--tint), 0.9); stroke-width: 1.5; }
 .sl-dot.sun { fill: #fff; }
-.sl-val { fill: #fff; font-size: 13px; font-weight: 600; text-anchor: middle; }
+.sl-val { fill: #fff; font-size: 12px; font-weight: 600; text-anchor: middle; }
 
 /* next two hours */
 .nc-head { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
@@ -289,8 +290,18 @@ a { color: var(--accent); }
 .src-out .src-status { color: var(--low); font-weight: 600; }
 .src-off { opacity: 0.6; }
 
-.credits { color: rgba(255, 255, 255, 0.8); font-size: 12px; padding: 0 6px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
-.credits a { color: #fff; }
+.credits a { color: #cfe6ff; }
+/* fold-out section in Settings (the jury, 1.6) */
+.fold { margin-top: 22px; border-radius: 16px; background: var(--bg); }
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; font-weight: 650; font-size: 16px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary .sub { font-weight: 500; margin-left: auto; }
+.fold > summary::after { content: ""; width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin: -4px 4px 0 0; transition: transform 0.25s ease; flex: none; }
+.fold[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.fold > summary:focus-visible { outline: 2px solid var(--accent); border-radius: 16px; }
+.fold-body { padding: 0 14px 10px; }
+.fold[open] .fold-body { animation: foldIn 0.25s ease; }
+@keyframes foldIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
 /* bottom sheet: frosted glass over the moving picture, like the cards (1.5) */
 .sheet { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; }
@@ -379,6 +390,7 @@ progress { width: 100%; height: 8px; margin-top: 10px; accent-color: var(--accen
 #updates .btn { margin-right: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
+  .fold[open] .fold-body { animation: none; }
   .hero.slide-l, .hero.slide-r { animation: none; }
   .glass { transition: none; }
 }

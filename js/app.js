@@ -464,11 +464,10 @@
     drawCharts();
     renderDaily(R);
     renderUV(R);
-    $("credits").innerHTML = credits();
   }
 
   // the hourly strip: swipe sideways for 7 days, with sunrise and sunset in their places
-  var CW = 58;
+  var CW = 50;
   function renderStrip(R, ci, temp) {
     var list = R.hours.slice(ci, ci + 169), now = Date.now() / 1000, ev = sunEvents(), cols = [];
     list.forEach(function (x, k) {
@@ -481,7 +480,7 @@
     var lo = Infinity, hi = -Infinity;
     cols.forEach(function (c) { lo = Math.min(lo, cT(c.temp)); hi = Math.max(hi, cT(c.temp)); });
     if (hi - lo < 4) { var mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
-    var GH = 74, top = 24, bottom = 10, Wd = cols.length * CW;
+    var GH = 50, top = 17, bottom = 5, Wd = cols.length * CW;
     var yOf = function (v) { return top + (1 - (cT(v) - lo) / (hi - lo)) * (GH - top - bottom); };
     var pts = cols.map(function (c, k) { return [k * CW + CW / 2, yOf(c.temp)]; });
     var path = pts.map(function (p, k) { return (k ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("");
@@ -500,7 +499,7 @@
       var x = c.H, d = isDayAt(x.t), midnight = !c.first && hh(x.t) === "00";
       return '<button class="hour' + (midnight ? " newday" : "") + '" role="listitem" type="button" data-hour="' + x.i + '" aria-label="' + esc((c.first ? "Now" : dayShort(x.t) + " " + hhmm(x.t)) + ", " + fT(c.temp) + ", " + I.words(x.code, d) + ", rain " + fP(x.pop)) + '">' +
         (midnight ? '<span class="h-day">' + wkday(x.t) + "</span>" : "") +
-        '<span class="h-time">' + (c.first ? "Now" : hh(x.t) + ":00") + "</span>" + I.icon(x.code, d, 32) +
+        '<span class="h-time">' + (c.first ? "Now" : hh(x.t) + ":00") + "</span>" + I.icon(x.code, d, 28) +
         '<span class="h-rain' + (x.pop >= 50 ? " wet" : x.pop < 15 ? " dim" : "") + '">' + I.UI.umbrella + fP(x.pop) + "</span></button>";
     }).join("");
     var strip = $("hourly"), keep = strip.dataset.key === state.key ? strip.scrollLeft : 0;
@@ -737,6 +736,7 @@
     }).join("") + "</div>";
   }
 
+  function juryCount(R) { return R.members.filter(function (m) { return m.ok; }).length + " of " + M.all.length + " answered"; }
   function credits() {
     return 'Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0), from ECMWF, the Met Office, DWD, Météo-France, KNMI, DMI, NOAA, Environment Canada, JMA, CMA and others. ' +
       "UV also from the Copernicus Atmosphere Monitoring Service (CAMS)." +
@@ -811,7 +811,7 @@
     } else {
       html += "<p>No forecast from this source for this place at the moment" + (meta.regional ? ": it only covers its own region." : ".") + "</p>";
     }
-    openSheet(meta.name, (fromSettings ? backLink("Settings") : "") + html, function () { onBack(function () { showSettings("jury"); }); });
+    openSheet(meta.name, (fromSettings ? backLink("Settings") : "") + html, function () { onBack(function () { showSettings("juryOpen"); }); });
   }
 
   // ---------- places ----------
@@ -898,10 +898,12 @@
       '<p class="note">Used for the burn time under UV and sun. Pick the closest match; it saves straight away.</p>' +
       '<div id="skinBox">' + skinPicker() + "</div>" +
       "<h3>App updates</h3>" + '<div id="updates"></div>' +
-      (R0 && R0.hours.length ? '<h3 id="jurySec">The jury</h3>' + juryHtml(R0, H0) + "<h3>How sure is it?</h3>" + confidenceHtml(R0, H0) : "") +
+      (R0 && R0.hours.length ? '<h3 id="confSec">How sure is it?</h3>' + confidenceHtml(R0, H0) +
+        '<details class="fold" id="jurySec"><summary>The jury <span class="sub">' + juryCount(R0) + "</span></summary><div class=\"fold-body\">" + juryHtml(R0, H0) + "</div></details>" : "") +
       "<h3>About</h3>" +
       '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. " +
-      "Confidence comes from how closely the sources agree. The next-2-hours rain uses the five high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name.</p>";
+      "Confidence comes from how closely the sources agree. The next-2-hours rain uses the five high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name.</p>" +
+      '<p class="note credits">' + credits() + "</p>";
     openSheet("Settings", html, function () {
       updatePanel();
       $("skinBox").addEventListener("click", function (e) {
@@ -911,7 +913,8 @@
         if (state.result) renderUV(state.result);
       });
       if ($("sources")) $("sources").addEventListener("click", function (e) { var b = e.target.closest("[data-src]"); if (b) showSource(b.dataset.src, true); });
-      if (focus === "jury" && $("jurySec")) $("sheetContent").scrollTop = $("jurySec").offsetTop - $("sheetContent").offsetTop - 10;
+      if (focus === "jury" && $("confSec")) $("sheetContent").scrollTop = $("confSec").offsetTop - $("sheetContent").offsetTop - 10;
+      if (focus === "juryOpen" && $("jurySec")) { $("jurySec").open = true; $("sheetContent").scrollTop = $("jurySec").offsetTop - $("sheetContent").offsetTop - 10; }
       $("openPlaces").addEventListener("click", showPlaces);
       $("saveSettings").addEventListener("click", function () {
         ["temp", "wind", "rain"].forEach(function (k) { var c = document.querySelector('input[name="' + k + '"]:checked'); if (c) S[k] = c.value; });

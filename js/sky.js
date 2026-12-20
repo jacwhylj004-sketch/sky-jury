@@ -100,7 +100,7 @@
   function layout() {
     wide = W >= 820 && W > H;
     u = clamp(Math.sqrt(W * H) / 600, 0.8, 1.6);
-    crest = Math.min(H * 0.4, 420) + 6;
+    crest = Math.min(H * 0.55, 600) + 6; // the hill top sits just above the first card (style.css .hero, 1.6)
     hz = crest - clamp(H * 0.09, 60, 110);
     seed = 11;
     nearH = { a1: H * 0.008, f1: (5 + rnd() * 3) / W, p1: rnd() * 6.28, a2: H * 0.004, f2: (13 + rnd() * 6) / W, p2: rnd() * 6.28 };
