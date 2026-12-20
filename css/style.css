@@ -148,6 +148,9 @@ a { color: var(--accent); }
 .hero-hilo { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 17px; margin-top: 6px; }
 .hero-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; text-shadow: none; }
 .hero-foot .sub { text-shadow: 0 1px 6px rgba(0, 0, 0, 0.3); }
+.conf-btn { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 999px; }
+.link.more { display: block; width: 100%; text-align: center; color: #fff; padding: 10px 0 2px; margin-top: 4px; border-top: 1px solid var(--line); }
+.link.back { padding: 0 0 8px; }
 .hero-msg { font-size: 18px; padding: 24px 0 8px; max-width: 520px; }
 .hero-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .hero.slide-l { animation: slideL 0.35s ease; }
@@ -269,6 +272,11 @@ a { color: var(--accent); }
 .skin { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; background: var(--bg); border-radius: 999px; padding: 4px 10px 4px 5px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .skin i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.5); }
 .skin.on { border-color: #fff; background: rgba(255, 255, 255, 0.26); }
+.sheet .skin { color: var(--text); }
+.sheet .skin i { border-color: rgba(0, 0, 0, 0.18); }
+@media (prefers-color-scheme: dark) { .sheet .skin i { border-color: rgba(255, 255, 255, 0.4); } }
+.sheet .skin.on { border-color: var(--accent); background: var(--accent-wash); }
+.sheet .skins { margin-top: 10px; }
 
 /* sources */
 .src {

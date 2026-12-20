@@ -455,7 +455,7 @@
       '<div class="hero-temp">' + fT(temp) + "</div>" +
       '<div class="hero-words">' + esc(I.words(code, day)) + "</div>" +
       '<div class="hero-hilo"><span>↑' + fT(today.max) + " / ↓" + fT(today.min) + "</span><span>Feels like " + fT(H.feels) + "</span></div>" +
-      '<div class="hero-foot">' + confBadge(H.confLabel) + '<span class="sub">' + H.agree + " of " + H.n + " sources agree within 1° · " + hhmm(state.fetchedAt / 1000) + "</span></div>";
+      '<div class="hero-foot"><button type="button" class="conf-btn" id="confBtn" aria-label="' + H.confLabel + ' confidence: see the jury in Settings">' + confBadge(H.confLabel) + '</button><span class="sub">Updated ' + hhmm(state.fetchedAt / 1000) + "</span></div>";
 
     $("summary").textContent = summary(R, ci);
     renderStrip(R, ci, temp);
@@ -464,8 +464,6 @@
     drawCharts();
     renderDaily(R);
     renderUV(R);
-    renderConfidence(R, H);
-    renderSources(R, H);
     $("credits").innerHTML = credits();
   }
 
@@ -562,7 +560,6 @@
       [0, 30, 60, 90].map(function (m) { var x = m / 120 * Wd; return '<text x="' + (x + 1) + '" y="' + (Hh - 4) + '" class="nc-time">' + (m === 0 ? "Now" : at5(m)) + "</text>"; }).join("") +
       '<text x="' + (Wd - 1) + '" y="' + (Hh - 4) + '" class="nc-time end">' + at5(120) + "</text></svg>";
     at.innerHTML = '<p class="nc-head">' + esc(head) + "</p>" + svg;
-    $("nowcastSub").textContent = N.blend ? "Open-Meteo's blend: no high-detail model covers this place" : N.models.length + " high-detail models, every 15 minutes. Faint bars: only some of them show rain.";
   }
 
   function renderDetails(R, H, Hn) {
@@ -590,13 +587,15 @@
     C.draw($("rainChart"), { hours: hours, kind: "rain", height: 100, conv: cT, fmtDay: dayShort, tip: tipHtml, nowT: Date.now() / 1000, label: "Chance of rain for the next 48 hours" });
   }
 
-  function renderDaily(R) {
-    var y = yesterday(R), rows = "";
+  // the main screen shows 5 days; "Next 16 days" opens the whole run
+  function renderDaily(R) { $("daily").innerHTML = dayRows(R, 5, false); }
+  function dayRows(R, count, withYesterday) {
+    var y = withYesterday ? yesterday(R) : null, rows = "";
     if (y && y.max != null) {
       rows += '<div class="day past" role="listitem"><span class="d-name">Yesterday</span><span class="d-rain">' + (y.pop != null ? I.UI.umbrella + fP(y.pop) : "") + "</span>" +
         I.icon(y.code, true, 30) + '<span class="d-gap"></span><span class="d-hi">' + fT(y.max) + '</span><span class="d-lo">' + fT(y.min) + '</span><span class="d-conf"></span></div>';
     }
-    rows += R.days.map(function (d, i) {
+    rows += R.days.slice(0, count).map(function (d, i) {
       return '<button class="day" role="listitem" type="button" data-day="' + i + '" aria-label="' + esc(dayName(d.date, i) + ": " + I.words(d.code, true) + ", night " + I.words(d.nightCode, false) + ", high " + fT(d.max) + ", low " + fT(d.min) + ", rain " + fP(d.pop)) + '">' +
         '<span class="d-name">' + dayName(d.date, i) + "</span>" +
         '<span class="d-rain' + (d.pop >= 50 ? " wet" : d.pop < 15 ? " dim" : "") + '">' + I.UI.umbrella + fP(d.pop) + "</span>" +
@@ -604,7 +603,13 @@
         '<span class="d-hi">' + fT(d.max) + '</span><span class="d-lo">' + fT(d.min) + "</span>" +
         '<span class="d-conf conf-' + d.confLabel.toLowerCase() + '" title="' + d.confLabel + ' confidence"></span></button>';
     }).join("");
-    $("daily").innerHTML = rows;
+    return rows;
+  }
+  function showAllDays() {
+    var R = state.result; if (!R) return;
+    openSheet(R.days.length + "-day forecast", '<div class="days" id="allDays" role="list">' + dayRows(R, R.days.length, true) + "</div>", function () {
+      $("allDays").addEventListener("click", function (e) { var b = e.target.closest("[data-day]"); if (b) showDay(+b.dataset.day, true); });
+    });
   }
 
   // ---------- UV ----------
@@ -643,8 +648,7 @@
       '<div class="uv-line"><b>Peak ' + uvTxt(peak.uv) + " (" + E.uvLevel(peak.uv).toLowerCase() + ")</b> around " + hhmm(peak.t - 1800) + " " + esc(dayWord) + ".</div>" +
       '<div class="uv-line">' + (strong.length ? "Protect your skin from " + span(strong) + ": shade, a hat and SPF 30+." : "No sun protection needed " + esc(dayWord) + " (UV stays low).") + "</div>" +
       '<div class="uv-line">Burn time, skin type ' + SKIN[skin - 1][0] + ": " + (showDate === R.days[0].date ? (burn ? "<b>about " + roundMin(burn) + "</b> right now" : "<b>no risk</b> right now") + (peakBurn && peak.t > now ? ", about " + roundMin(peakBurn) + " at the peak" : "") : peakBurn ? "about " + roundMin(peakBurn) + " at the peak" : "no risk") + ".</div>";
-    var vit = vitD.length ? "UV is strong enough to make vitamin D from about " + span(vitD) + ". A few minutes with forearms bare, well under your burn time, is enough."
-      : "UV is too weak to make vitamin D " + esc(dayWord) + " (it needs about 3 or more)." + (isWinterUK(showDate) ? " That's normal in the UK from October to March: the NHS suggests a 10 microgram vitamin D supplement then." : "");
+    var vit = vitD.length ? "Vitamin D: UV is strong enough from about " + span(vitD) + "." : "UV is too weak to make vitamin D " + esc(dayWord) + ".";
     // the day's hourly UV as small bars
     var dayList = (days[showDate] || []).filter(function (x) { var h = +hh(x.t - 1800); return h >= 6 && h <= 20; });
     var maxU = Math.max(3, dayList.reduce(function (a, x) { return Math.max(a, x.uv || 0, x.clear || 0); }, 0));
@@ -660,12 +664,14 @@
       var mx = (days[d] || []).reduce(function (a, x) { return Math.max(a, x.uv || 0); }, 0);
       return '<button type="button" class="uv-tab' + (d === showDate ? " on" : "") + '" data-uvday="' + i + '"><span>' + (i === 0 ? "Today" : i === 1 ? "Tomorrow" : wkday(dateOf(d))) + '</span><b style="color:' + UVCOL(mx) + '">' + uvTxt(mx) + "</b></button>";
     }).join("");
-    var skins = SKIN.map(function (s, i) { return '<button type="button" class="skin' + (skin === i + 1 ? " on" : "") + '" data-skin="' + (i + 1) + '" aria-label="Skin type ' + s[0] + ": " + s[1] + '"><i style="background:' + s[2] + '"></i>' + s[0] + "</button>"; }).join("");
     $("uv").innerHTML = '<div class="uv-top">' + gauge + '<div class="uv-facts">' + facts + "</div></div>" +
-      '<div class="uv-tabs">' + tabs + "</div>" + bars + '<p class="note small">Coloured: forecast UV with cloud. Pale: UV if the sky were clear.</p>' +
-      '<div class="uv-skin"><span class="sub">Your skin type</span><div class="skins">' + skins + '</div><span class="sub">' + esc(SKIN[skin - 1][1]) + "</span></div>" +
-      '<p class="note">' + vit + "</p>";
-    $("uvSub").textContent = "Met Office and Copernicus CAMS, averaged";
+      '<div class="uv-tabs">' + tabs + "</div>" + bars + '<p class="note">' + vit + "</p>";
+  }
+  // skin type now lives in Settings
+  function skinPicker() {
+    var skin = S.skin || 2;
+    return '<div class="skins" id="skins">' + SKIN.map(function (s, i) { return '<button type="button" class="skin' + (skin === i + 1 ? " on" : "") + '" data-skin="' + (i + 1) + '" aria-pressed="' + (skin === i + 1) + '" aria-label="Skin type ' + s[0] + ": " + s[1] + '"><i style="background:' + s[2] + '"></i>' + s[0] + "</button>"; }).join("") +
+      '</div><p class="note" id="skinWords"><b>Type ' + SKIN[skin - 1][0] + ":</b> " + esc(SKIN[skin - 1][1]) + ".</p>";
   }
   function uvTxt(u) { return u == null ? "–" : u < 2.95 ? (Math.round(u * 10) / 10).toFixed(1).replace(/\.0$/, "") : String(Math.round(u)); }
   function roundMin(m) {
@@ -673,8 +679,7 @@
     if (m >= 60) { var r = Math.round((m - 60) / 5) * 5; return "1 hour" + (r ? " " + r + " min" : ""); }
     return Math.max(5, Math.round(m / 5) * 5) + " min";
   }
-  function isWinterUK(date) { var mo = +date.slice(5, 7); return mo >= 10 || mo <= 3; }
-
+  
   function partWords(n, kind) {
     if (kind === "temp") return n >= 75 ? "Models agree closely on temperature" : n >= 50 ? "Models differ by a degree or two on temperature" : "Models disagree on temperature by several degrees";
     if (kind === "rain") return n >= 75 ? "Clear signal on rain" : n >= 50 ? "Rain is fairly clear-cut" : "Rain is a toss-up: some models have it, some don't";
@@ -682,7 +687,7 @@
   }
   function bar(n) { return '<span class="pbar"><span style="width:' + n + '%"></span></span>'; }
 
-  function renderConfidence(R, H) {
+  function confidenceHtml(R, H) {
     var d0 = R.days[0], d1 = R.days[1];
     var rows = [["Right now", H], ["Today", d0]].concat(d1 ? [["Tomorrow", d1]] : []).map(function (x) {
       var o = x[1];
@@ -696,11 +701,11 @@
     var drop = Object.keys(H.dropped);
     var dropText = drop.length ? "Left out right now as too far from the rest: " + drop.map(function (id) { return esc(M.byId[id].name); }).join(", ") + "." : "No source is far enough from the rest to be left out right now.";
     var fall = R.days.findIndex(function (d) { return d.conf < 45; });
-    $("confidence").innerHTML = rows + '<p class="note">' + dropText + "</p>" +
+    return rows + '<p class="note">' + dropText + "</p>" +
       '<p class="note">' + (fall > 0 ? "Confidence drops to low from " + dayName(R.days[fall].date, fall) + ": treat the forecast after that as a rough guide." : "No day in the forecast falls to low confidence.") + "</p>";
   }
 
-  function renderSources(R, H) {
+  function juryHtml(R, H) {
     var now = Date.now() / 1000, members = {};
     R.members.forEach(function (m) { members[m.meta.id] = m; });
     var mo = load("sj.mo2", { places: {} });
@@ -724,12 +729,12 @@
     });
     rows.sort(function (a, b) { return a.order - b.order || b.meta.weight - a.meta.weight; });
     var n = rows.filter(function (r) { return r.cls !== "off"; }).length;
-    $("jurySub").textContent = n + " of " + rows.length + " sources answered for this place. Tap one for details.";
-    $("sources").innerHTML = rows.map(function (r) {
+    return '<p class="note">' + n + " of " + rows.length + " sources answered for " + esc((state.where && state.where.name) || "this place") + ". " + H.agree + " of " + H.n + " agree within 1° right now. Tap one for details.</p>" +
+      '<div id="sources">' + rows.map(function (r) {
       return '<button class="src src-' + r.cls + '" type="button" data-src="' + r.meta.id + '">' +
         '<span class="src-main"><span class="src-name">' + esc(r.meta.name) + '</span><span class="src-org">' + esc(r.meta.org) + "</span></span>" +
         '<span class="src-side"><span class="src-val">' + r.val + '</span><span class="src-status">' + esc(r.status) + (r.until ? " · " + r.until : "") + "</span></span></button>";
-    }).join("");
+    }).join("") + "</div>";
   }
 
   function credits() {
@@ -748,6 +753,9 @@
     document.body.classList.add("noscroll");
     if (after) after();
   }
+  // a "Back" link for sheets opened from another sheet
+  function backLink(label) { return '<button type="button" class="link back" id="sheetBack">‹ ' + esc(label) + "</button>"; }
+  function onBack(fn) { var b = $("sheetBack"); if (b) b.addEventListener("click", fn); }
   function closeSheet() { $("sheet").hidden = true; document.body.classList.remove("noscroll"); }
 
   function modelTable(rows, cols) {
@@ -760,7 +768,7 @@
       }).join("") + "</tbody></table>";
   }
 
-  function showDay(i) {
+  function showDay(i, fromAll) {
     var R = state.result, d = R.days[i];
     var rows = Object.keys(d.values).map(function (id) { var v = d.values[id]; return { name: M.byId[id].name, max: v.max, min: v.min, sum: v.sum, outMax: v.outMax, outMin: v.outMin, outSum: v.outSum, w: M.byId[id].weight }; })
       .sort(function (a, b) { return b.w - a.w; });
@@ -769,7 +777,7 @@
       "<p>" + confBadge(d.confLabel, d.conf) + "</p>" +
       (d.partial ? '<p class="note">Rain, wind and the picture for today cover the rest of the day only.</p>' : "") + '<p class="note">Highs from the models kept run from ' + fT(d.maxRange[0]) + " to " + fT(d.maxRange[1]) + ", lows from " + fT(d.minRange[0]) + " to " + fT(d.minRange[1]) + ". " + d.n + " sources cover this whole day.</p>" +
       modelTable(rows, [{ h: "High", k: "max", out: "outMax", f: fT }, { h: "Low", k: "min", out: "outMin", f: fT }, { h: "Rain", k: "sum", out: "outSum", f: fR }]);
-    openSheet(dayLong(d.date), html);
+    openSheet(dayLong(d.date), (fromAll ? backLink("All days") : "") + html, function () { onBack(showAllDays); });
   }
 
   function showHour(idx) {
@@ -785,7 +793,7 @@
     openSheet(dayShort(H.t) + ", " + hhmm(H.t), html);
   }
 
-  function showSource(id) {
+  function showSource(id, fromSettings) {
     var meta = M.byId[id], R = state.result;
     var m = R && R.members.find(function (x) { return x.meta.id === id; });
     var html = "<p><b>" + esc(meta.org) + "</b><br>Resolution: " + esc(meta.res) + "</p>" +
@@ -802,7 +810,7 @@
     } else {
       html += "<p>No forecast from this source for this place at the moment" + (meta.regional ? ": it only covers its own region." : ".") + "</p>";
     }
-    openSheet(meta.name, html);
+    openSheet(meta.name, (fromSettings ? backLink("Settings") : "") + html, function () { onBack(function () { showSettings("jury"); }); });
   }
 
   // ---------- places ----------
@@ -866,13 +874,14 @@
     closeSheet(); state.key = null; refresh(false);
   }
 
-  function showSettings() {
+  function showSettings(focus) {
     function seg(name, opts) {
       return '<div class="seg" role="radiogroup">' + opts.map(function (o) {
         return '<label><input type="radio" name="' + name + '" value="' + o[0] + '"' + (S[name] === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>";
       }).join("") + "</div>";
     }
     var mo = load("sj.mo2", { places: {} });
+    var R0 = state.result, H0 = R0 && R0.hours.length ? R0.hours[currentIndex(R0.hours)] : null;
     var html =
       '<button type="button" class="btn ghost" id="openPlaces">Places (' + pages().length + ")</button>" +
       "<h3>Units</h3>" +
@@ -884,12 +893,24 @@
       '<input type="password" id="moKey" placeholder="Paste your API key" autocomplete="off" value="' + esc(S.moKey) + '">' +
       (S.moKey ? '<p class="note">' + (mo.error ? "Last try failed: " + esc(mo.error) : mo.lastAt ? "Last answered at " + hhmm(mo.lastAt / 1000) + "." : "Not tried yet.") + " Calls today: " + (mo.day === new Date().toISOString().slice(0, 10) ? mo.count || 0 : 0) + " of 50.</p>" : "") +
       '<button type="button" class="btn" id="saveSettings">Save</button>' +
+      "<h3>Your skin type</h3>" +
+      '<p class="note">Used for the burn time under UV and sun. Pick the closest match; it saves straight away.</p>' +
+      '<div id="skinBox">' + skinPicker() + "</div>" +
       "<h3>App updates</h3>" + '<div id="updates"></div>' +
+      (R0 && R0.hours.length ? '<h3 id="jurySec">The jury</h3>' + juryHtml(R0, H0) + "<h3>How sure is it?</h3>" + confidenceHtml(R0, H0) : "") +
       "<h3>About</h3>" +
       '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. " +
       "Confidence comes from how closely the sources agree. The next-2-hours rain uses the five high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name.</p>";
     openSheet("Settings", html, function () {
       updatePanel();
+      $("skinBox").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-skin]"); if (!b) return;
+        S.skin = +b.dataset.skin; saveSettings();
+        $("skinBox").innerHTML = skinPicker();
+        if (state.result) renderUV(state.result);
+      });
+      if ($("sources")) $("sources").addEventListener("click", function (e) { var b = e.target.closest("[data-src]"); if (b) showSource(b.dataset.src, true); });
+      if (focus === "jury" && $("jurySec")) { var body = $("sheet").querySelector(".sheet-body"); body.scrollTop = $("jurySec").offsetTop - 60; }
       $("openPlaces").addEventListener("click", showPlaces);
       $("saveSettings").addEventListener("click", function () {
         ["temp", "wind", "rain"].forEach(function (k) { var c = document.querySelector('input[name="' + k + '"]:checked'); if (c) S[k] = c.value; });
@@ -940,11 +961,11 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
   $("hourly").addEventListener("click", function (e) { var b = e.target.closest("[data-hour]"); if (b) showHour(+b.dataset.hour); });
   $("daily").addEventListener("click", function (e) { var b = e.target.closest("[data-day]"); if (b) showDay(+b.dataset.day); });
-  $("sources").addEventListener("click", function (e) { var b = e.target.closest("[data-src]"); if (b) showSource(b.dataset.src); });
+  $("moreDays").addEventListener("click", showAllDays);
+  $("now").addEventListener("click", function (e) { if (e.target.closest("#confBtn")) showSettings("jury"); });
   $("uv").addEventListener("click", function (e) {
-    var t = e.target.closest("[data-uvday]"), s = e.target.closest("[data-skin]");
+    var t = e.target.closest("[data-uvday]");
     if (t) { uvDay = +t.dataset.uvday; renderUV(state.result); }
-    if (s) { S.skin = +s.dataset.skin; saveSettings(); renderUV(state.result); }
   });
   // swipe sideways on the big temperature (or the place name) to change place
   (function () {

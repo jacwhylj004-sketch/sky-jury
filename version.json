@@ -1,6 +1,6 @@
 {
-    "build":  3,
-    "name":  "1.3.0",
-    "notes":  "Sharper, higher quality picture closer to the look you asked for: painted clouds, a bright sea with streaks of light, soft rolling grass with wild grass on the hill top, a blue lower page, and lighter see-through cards.",
+    "build":  4,
+    "name":  "1.4.0",
+    "notes":  "Simpler main screen: a 5-day forecast (tap Next 16 days for the rest), no explanation text, and the skin type and the jury now live in Settings.",
     "shell":  2
 }

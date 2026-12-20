@@ -35,21 +35,13 @@
     <section class="card glass o-hourly" id="hourlyCard">
       <p class="lead" id="summary"></p>
       <div id="hourly" class="hour-strip" role="list" aria-label="Hourly forecast, swipe for more"></div>
-      <div class="card-foot"><span class="sub" id="hourlyFoot">Swipe for the next 7 days. Tap an hour for every model's figure.</span></div>
     </section>
     <section class="card glass o-nowcast" id="nowcastCard">
-      <div class="card-head"><h2>Next 2 hours</h2><span class="sub" id="nowcastSub"></span></div>
+      <div class="card-head"><h2>Next 2 hours</h2></div>
       <div id="nowcast"></div>
     </section>
-    <section class="card glass o-details">
-      <h2>Right now</h2>
-      <div id="details" class="details"></div>
-    </section>
     <section class="card glass o-chart">
-      <div class="card-head">
-        <h2>Temperature, all models</h2>
-        <span class="sub">Line: the combined forecast. Shaded: the range of models kept.</span>
-      </div>
+      <div class="card-head"><h2>Temperature, all models</h2></div>
       <div id="tempChart" class="chart"></div>
       <div class="card-head chart-gap"><h2>Chance of rain</h2></div>
       <div id="rainChart" class="chart chart-short"></div>
@@ -57,23 +49,17 @@
   </div>
   <div class="col">
     <section class="card glass o-daily">
-      <div class="card-head"><h2>16-day forecast</h2><span class="sub">Day and night</span></div>
+      <div class="card-head"><h2>5-day forecast</h2></div>
       <div id="daily" class="days" role="list"></div>
+      <button type="button" class="link more" id="moreDays">Next 16 days</button>
     </section>
     <section class="card glass o-uv" id="uvCard">
-      <div class="card-head"><h2>UV and sun</h2><span class="sub" id="uvSub"></span></div>
+      <div class="card-head"><h2>UV and sun</h2></div>
       <div id="uv"></div>
     </section>
-    <section class="card glass o-conf">
-      <h2>How sure is it?</h2>
-      <div id="confidence"></div>
-    </section>
-    <section class="card glass o-jury">
-      <div class="card-head">
-        <h2>The jury</h2>
-        <span class="sub" id="jurySub"></span>
-      </div>
-      <div id="sources"></div>
+    <section class="card glass o-details">
+      <h2>Right now</h2>
+      <div id="details" class="details"></div>
     </section>
     <footer class="credits o-credits" id="credits"></footer>
   </div>

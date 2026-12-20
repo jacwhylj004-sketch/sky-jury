@@ -1,13 +1,13 @@
 {
-    "build":  3,
-    "name":  "1.3.0",
+    "build":  4,
+    "name":  "1.4.0",
     "shell":  2,
-    "notes":  "Sharper, higher quality picture closer to the look you asked for: painted clouds, a bright sea with streaks of light, soft rolling grass with wild grass on the hill top, a blue lower page, and lighter see-through cards.",
+    "notes":  "Simpler main screen: a 5-day forecast (tap Next 16 days for the rest), no explanation text, and the skin type and the jury now live in Settings.",
     "files":  [
                   {
                       "path":  "index.html",
-                      "sha256":  "59534cf1406ce8d8b966632319ed45535e94a7efb443fa3f53c54006ade45e0c",
-                      "size":  4470
+                      "sha256":  "368a951d352940f0829a7b75b16e37dbd4a2f388bb32ab7a35b73f715f836de8",
+                      "size":  3861
                   },
                   {
                       "path":  "manifest.webmanifest",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "eef9f2b504ba62a2b3605766157077a83bd77d3156138aba8ba5d1544b7df7a4",
+                      "sha256":  "c498b90ed30cb8a8426edde5f0e117832661cff25254cd8d514f98a5fdf780a8",
                       "size":  1395
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "de65b78b4f3732189d04c85edb16793a1f94617a49362de901a52aa5073753ee",
-                      "size":  300
+                      "sha256":  "4945cd0d19170bc57fc7dc281e88b74228cbdce3cd37ceef39d1c016e316c006",
+                      "size":  225
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "e03533c20baaea34afe9e541cd8cf26c31ad362e2f81498bf75a33731914c4e9",
-                      "size":  20739
+                      "sha256":  "ad05c0724d330f083491e9e78cf052e479e6493aaed4200bbf344cd98d518420",
+                      "size":  21323
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "65a203358d23550be33f37fc92ab4afacf25833bc07767101fe3bb17678b097b",
-                      "size":  69027
+                      "sha256":  "37ebc07519daf27af9d9287573dc90f853bd05b44c42fac419c733c246b66c37",
+                      "size":  70556
                   },
                   {
                       "path":  "js/chart.js",
