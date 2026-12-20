@@ -1,8 +1,8 @@
 {
-    "build":  2,
-    "name":  "1.2.0",
+    "build":  3,
+    "name":  "1.3.0",
     "shell":  2,
-    "notes":  "New look: a detailed moving picture that follows the weather, with an animal that walks in (which one depends on the weather), frosted cards, a 7-day hourly strip you can swipe, rain for the next 2 hours, UV and sun, and more places.",
+    "notes":  "Sharper, higher quality picture closer to the look you asked for: painted clouds, a bright sea with streaks of light, soft rolling grass with wild grass on the hill top, a blue lower page, and lighter see-through cards.",
     "files":  [
                   {
                       "path":  "index.html",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "e743ed1b806bd70f26fc94e4d4594b6ae4618d1bcca7e0d20af02bf9cf26a633",
+                      "sha256":  "eef9f2b504ba62a2b3605766157077a83bd77d3156138aba8ba5d1544b7df7a4",
                       "size":  1395
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "194fedd3bf844229b70b6d4c562f88632c16a712ec1309f607daf68c37521cfa",
-                      "size":  314
+                      "sha256":  "de65b78b4f3732189d04c85edb16793a1f94617a49362de901a52aa5073753ee",
+                      "size":  300
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "b897e715b75983360259ceb466419caf5456de0f56bb1761be5f7b9aa1d2c466",
-                      "size":  20508
+                      "sha256":  "e03533c20baaea34afe9e541cd8cf26c31ad362e2f81498bf75a33731914c4e9",
+                      "size":  20739
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -76,8 +76,8 @@
                   },
                   {
                       "path":  "js/sky.js",
-                      "sha256":  "731fcd84da20113c578d79375926bc7356ac2113cb9bf81dc559fbcf2e3a804a",
-                      "size":  51822
+                      "sha256":  "6375c37702ae0f8af3ff69d43fb4439972f966a4255fa7c36b569a10295f006a",
+                      "size":  57835
                   },
                   {
                       "path":  "js/update.js",

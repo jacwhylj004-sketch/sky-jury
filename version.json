@@ -1,6 +1,6 @@
 {
-    "build":  2,
-    "name":  "1.2.0",
-    "notes":  "New look: a detailed moving picture that follows the weather, with an animal that walks in (which one depends on the weather), frosted cards, a 7-day hourly strip you can swipe, rain for the next 2 hours, UV and sun, and more places.",
+    "build":  3,
+    "name":  "1.3.0",
+    "notes":  "Sharper, higher quality picture closer to the look you asked for: painted clouds, a bright sea with streaks of light, soft rolling grass with wild grass on the hill top, a blue lower page, and lighter see-through cards.",
     "shell":  2
 }

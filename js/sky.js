@@ -10,22 +10,24 @@
   "use strict";
 
   // ---------- scene palettes ----------
+  // Painted in the soft, bright, airy colours of the pictures Jac sent (own colours, not taken from them).
   // sky: top, middle and horizon; far: distant hills; shore: the left shore (light, dark); grass: the near hill
-  // (light, dark); water: the lake (far edge, near edge); tint: the frosted cards (r,g,b).
+  // (lit top, body); water: the lake (far edge, middle, near edge); deep: the colour the page fades to below the
+  // hill (top, bottom); tint: the frosted cards (r,g,b).
   var P = {
-    clearDay:   { sky: ["#1d5cc2", "#4a90dc", "#a8d2f1"], far: "#86afc9", shore: ["#77a56e", "#4f8252"], grass: ["#86b85c", "#3e7a3c"], water: ["#8cc2de", "#2f7fb2"], tint: "18,58,110" },
-    clearDawn:  { sky: ["#2c3876", "#9c78a2", "#f4b385"], far: "#9a8ba8", shore: ["#707d6a", "#48594a"], grass: ["#728c54", "#35503a"], water: ["#e3ac90", "#56679a"], tint: "60,48,90" },
-    clearDusk:  { sky: ["#242e6a", "#97628f", "#ef9867"], far: "#87719b", shore: ["#606d61", "#3d4d43"], grass: ["#647e4b", "#2f4734"], water: ["#d6917a", "#47588a"], tint: "55,40,80" },
-    clearNight: { sky: ["#050b1f", "#0e1c40", "#273a6b"], far: "#1e2b4a", shore: ["#1b2a34", "#111d27"], grass: ["#1f3529", "#0c1a14"], water: ["#2c4070", "#0c1830"], tint: "10,18,42" },
-    cloudDay:   { sky: ["#5a6e88", "#8597ad", "#bdc8d4"], far: "#90a1b0", shore: ["#6f8c6d", "#4f6d53"], grass: ["#7a975d", "#46653f"], water: ["#a2b3c2", "#5c7389"], tint: "38,52,70" },
-    cloudNight: { sky: ["#0d131c", "#19222f", "#2c3646"], far: "#2a3443", shore: ["#1e2721", "#141c18"], grass: ["#202c23", "#101812"], water: ["#2f3b4b", "#131b25"], tint: "16,22,32" },
-    rainDay:    { sky: ["#38495d", "#5b6b7f", "#8d9baa"], far: "#71818f", shore: ["#58715a", "#3f5642"], grass: ["#617c4b", "#344d33"], water: ["#7f8f9e", "#44576a"], tint: "28,40,56" },
-    rainNight:  { sky: ["#090f18", "#141c27", "#232d3b"], far: "#232c38", shore: ["#19221d", "#111814"], grass: ["#1b251d", "#0d140f"], water: ["#27313d", "#0f151d"], tint: "12,18,28" },
-    stormDay:   { sky: ["#1d2330", "#343d4c", "#596373"], far: "#4b5561", shore: ["#3e4e41", "#2b382f"], grass: ["#475b3b", "#253325"], water: ["#56616d", "#29323d"], tint: "20,24,34" },
-    fogDay:     { sky: ["#8a95a1", "#a9b2bb", "#ced4da"], far: "#b8c0c7", shore: ["#9ca99e", "#88968b"], grass: ["#91a184", "#6b7d63"], water: ["#c4cbd1", "#9ba6af"], tint: "70,80,92" },
-    fogNight:   { sky: ["#192028", "#252d37", "#39424d"], far: "#3b444e", shore: ["#2f3832", "#252d28"], grass: ["#2d372a", "#1d251c"], water: ["#3b444e", "#222931"], tint: "26,32,40" },
-    snowDay:    { sky: ["#6d7f97", "#99aabe", "#ced8e3"], far: "#bac7d5", shore: ["#e8eef4", "#c9d5e0"], grass: ["#f0f4f8", "#bfcbd8"], water: ["#a1b2c4", "#61768e"], tint: "52,66,86" },
-    snowNight:  { sky: ["#111826", "#1f2939", "#36414f"], far: "#3e4959", shore: ["#5c6979", "#48545f"], grass: ["#687581", "#3f4a56"], water: ["#3b4757", "#1b232f"], tint: "18,24,36" }
+    clearDay:   { sky: ["#2a78e2", "#58a4ee", "#bfe4f8"], far: "#8fb6d6", shore: ["#86b89a", "#5f9a82"], grass: ["#b4e09a", "#6db584"], water: ["#a6dcf2", "#45b9e2", "#8fdcef"], deep: ["#4996e4", "#2f72d6"], tint: "52,128,206" },
+    clearDawn:  { sky: ["#34478a", "#a885b0", "#f7c09a"], far: "#a99bb8", shore: ["#8a9a8e", "#65786e"], grass: ["#b8c98e", "#6f9474"], water: ["#f0c2a8", "#8e9cc8", "#d8b2b0"], deep: ["#7c76ac", "#4f5592"], tint: "96,88,150" },
+    clearDusk:  { sky: ["#2c3678", "#a06c98", "#f3a676"], far: "#9783a8", shore: ["#7c8a80", "#56685e"], grass: ["#a9b97f", "#61866a"], water: ["#e6a88e", "#7a83b8", "#c99aa0"], deep: ["#6c5f9c", "#423f82"], tint: "86,72,140" },
+    clearNight: { sky: ["#07112e", "#13265a", "#2d467e"], far: "#26385e", shore: ["#21384a", "#162838"], grass: ["#2c4a46", "#18302e"], water: ["#34528a", "#1a3264", "#2a4678"], deep: ["#132650", "#0a1636"], tint: "24,40,84" },
+    cloudDay:   { sky: ["#6b84a2", "#97abc2", "#cdd9e4"], far: "#a3b4c4", shore: ["#8aa894", "#6a8c78"], grass: ["#a6c896", "#6f9a7e"], water: ["#bccbd8", "#7f9db6", "#aac0d0"], deep: ["#6f8fb2", "#4f6f96"], tint: "70,98,132" },
+    cloudNight: { sky: ["#0f1620", "#1c2634", "#2f3a4b"], far: "#2e394a", shore: ["#243028", "#18221c"], grass: ["#2a3a30", "#18241e"], water: ["#34425a", "#1c2638", "#2a3648"], deep: ["#18222f", "#0e141d"], tint: "28,38,54" },
+    rainDay:    { sky: ["#47596e", "#6e8094", "#a2b0be"], far: "#8494a3", shore: ["#6f8a76", "#526c5c"], grass: ["#8eaa82", "#5d806a"], water: ["#98a8b8", "#5f7890", "#889cae"], deep: ["#536a84", "#3a4e66"], tint: "52,70,94" },
+    rainNight:  { sky: ["#0b1119", "#171f2b", "#27313f"], far: "#283240", shore: ["#1d2722", "#131b17"], grass: ["#223028", "#121c17"], water: ["#2c3848", "#161e2a", "#222c3a"], deep: ["#141b26", "#0a0f16"], tint: "22,30,42" },
+    stormDay:   { sky: ["#232a37", "#3d4656", "#687282"], far: "#5a6472", shore: ["#4c5e50", "#36463a"], grass: ["#5f7458", "#3b5040"], water: ["#6a7684", "#3a4654", "#56626f"], deep: ["#3b4454", "#252c38"], tint: "36,42,56" },
+    fogDay:     { sky: ["#94a0ac", "#b4bec7", "#d8dee3"], far: "#c4cbd2", shore: ["#a9b6ad", "#93a299"], grass: ["#a9b9a2", "#82967f"], water: ["#cfd6dc", "#aab6c0", "#c2cad1"], deep: ["#a1acb8", "#7f8b98"], tint: "92,104,118" },
+    fogNight:   { sky: ["#1b2229", "#27303a", "#3b444f"], far: "#3d4650", shore: ["#323b35", "#272f2a"], grass: ["#334030", "#222c22"], water: ["#3f4852", "#262e36", "#353e48"], deep: ["#2b343e", "#1b2129"], tint: "38,46,56" },
+    snowDay:    { sky: ["#7489a4", "#a2b4c9", "#d6e0ea"], far: "#c2cfdc", shore: ["#eef3f8", "#cfdae5"], grass: ["#f4f8fb", "#c9d6e3"], water: ["#b0c2d4", "#7890aa", "#a0b4c8"], deep: ["#8aa2c0", "#5f7896"], tint: "78,98,128" },
+    snowNight:  { sky: ["#121a28", "#212b3c", "#384453"], far: "#404c5c", shore: ["#5e6c7c", "#4a5664"], grass: ["#6c7a88", "#44505e"], water: ["#3e4a5c", "#1e2634", "#323e4e"], deep: ["#2c3748", "#1a2230"], tint: "30,40,56" }
   };
   // cloud colours: light top, body, shaded underside
   function cloudCols() {
@@ -99,13 +101,13 @@
     wide = W >= 820 && W > H;
     u = clamp(Math.sqrt(W * H) / 600, 0.8, 1.6);
     crest = Math.min(H * 0.4, 420) + 6;
-    hz = crest - clamp(H * 0.06, 44, 72);
+    hz = crest - clamp(H * 0.09, 60, 110);
     seed = 11;
     nearH = { a1: H * 0.008, f1: (5 + rnd() * 3) / W, p1: rnd() * 6.28, a2: H * 0.004, f2: (13 + rnd() * 6) / W, p2: rnd() * 6.28 };
     shoreH = { a: H * 0.004, f: 17 / W, p: rnd() * 6.28 };
     spot = {
-      animal: W * (wide ? 0.44 : 0.7),
-      tree: W * (wide ? 0.505 : 0.9),
+      animal: W * (wide ? 0.44 : 0.74),
+      tree: W * (wide ? 0.505 : 0.92),
       cottage: W * (wide ? 0.08 : 0.11),
       light: W * (wide ? 0.3 : 0.5),
       shoreEnd: W * (wide ? 0.32 : 0.44),
@@ -123,22 +125,76 @@
     return base - (base - hz + H * 0.038) * Math.pow(rise, 0.8) + shoreH.a * Math.sin(x * shoreH.f + shoreH.p) * rise;
   }
 
-  // ---------- static layers ----------
+  // ---------- painting helpers ----------
+  // Value noise and fractal noise, for clouds, water and grass that look painted rather than flat.
+  var PERM = null;
+  function makePerm() {
+    if (PERM) return;
+    PERM = new Uint8Array(512);
+    var p = [], i, s = 1234567;
+    for (i = 0; i < 256; i++) p.push(i);
+    for (i = 255; i > 0; i--) { s = (s * 16807) % 2147483647; var j = s % (i + 1), t = p[i]; p[i] = p[j]; p[j] = t; }
+    for (i = 0; i < 512; i++) PERM[i] = p[i & 255];
+  }
+  function hash(x, y) { return PERM[(PERM[x & 255] + (y & 255)) & 511] / 255; }
+  function vnoise(x, y) {
+    var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    var a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  function fbm(x, y, oct) {
+    var s = 0, a = 0.5, f = 1, n = 0;
+    for (var i = 0; i < oct; i++) { s += a * vnoise(x * f + i * 17.3, y * f - i * 9.1); n += a; a *= 0.5; f *= 2.03; }
+    return s / n;
+  }
+  function col3(s) { return s.split(",").map(Number); }
+  /**
+   * Paints cloud texture pixel by pixel. o: { w, h, scale (px per noise unit), stretch (x), env(u, v) 0..1 (where
+   * cloud may be), th (how much of the noise shows), soft, alpha, cols [light, body, shade] "r,g,b", seed }
+   */
+  function noiseClouds(o) {
+    makePerm();
+    var c = layer(o.w, o.h), g = c.getContext("2d"), img = g.createImageData(c.width, c.height), d = img.data;
+    var L = col3(o.cols[0]), B = col3(o.cols[1]), S = col3(o.cols[2]), sx = o.seed * 13.7, sy = o.seed * 7.3, k = 0;
+    for (var y = 0; y < c.height; y++) {
+      for (var x = 0; x < c.width; x++, k += 4) {
+        var u = x / c.width, v = y / c.height, e = o.env(u, v);
+        if (e <= 0) { d[k + 3] = 0; continue; }
+        var nx = x / o.scale / o.stretch + sx, ny = y / o.scale + sy;
+        var n = fbm(nx, ny, 5), dens = n * 0.65 + e * 0.6 - o.th;
+        var a = clamp(dens / o.soft, 0, 1);
+        if (a <= 0) { d[k + 3] = 0; continue; }
+        var above = fbm(nx, ny - 0.18, 3) * 0.65 + o.env(u, Math.max(0, v - 0.05)) * 0.6 - o.th;
+        var lit = clamp(0.55 + (dens - above) * 2.2 - v * 0.35, 0, 1); // lit from above, darker underneath
+        var r, gg, b;
+        if (lit > 0.5) { var f = (lit - 0.5) * 2; r = B[0] + (L[0] - B[0]) * f; gg = B[1] + (L[1] - B[1]) * f; b = B[2] + (L[2] - B[2]) * f; }
+        else { var f2 = lit * 2; r = S[0] + (B[0] - S[0]) * f2; gg = S[1] + (B[1] - S[1]) * f2; b = S[2] + (B[2] - S[2]) * f2; }
+        d[k] = r; d[k + 1] = gg; d[k + 2] = b; d[k + 3] = 255 * a * o.alpha;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
   function makeNoise() {
     if (noise) return;
-    noise = layer(96, 96);
-    var g = noise.getContext("2d"), d = g.createImageData(96, 96);
+    noise = layer(128, 128);
+    var g = noise.getContext("2d"), d = g.createImageData(128, 128);
     for (var i = 0; i < d.data.length; i += 4) { var v = Math.random() < 0.5 ? 0 : 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = Math.random() * 255; }
     g.putImageData(d, 0, 0);
   }
+  /** Fine film grain at the screen's own pixels, so the picture looks painted rather than flat. */
   function grain(g, x, y, w, h, a) {
-    g.save(); g.globalAlpha = a; g.fillStyle = g.createPattern(noise, "repeat"); g.fillRect(x, y, w, h); g.restore();
+    var p = g.createPattern(noise, "repeat");
+    if (p.setTransform && root.DOMMatrix) p.setTransform(new DOMMatrix().scale(1 / DPR));
+    g.save(); g.globalAlpha = a; g.fillStyle = p; g.fillRect(x, y, w, h); g.restore();
   }
 
+  // ---------- static layers ----------
   function paintSky() {
     var o = hiLayer(), g = o.g, s = pal.sky;
     var grad = g.createLinearGradient(0, 0, 0, hz);
-    grad.addColorStop(0, s[0]); grad.addColorStop(0.55, s[1]); grad.addColorStop(1, s[2]);
+    grad.addColorStop(0, s[0]); grad.addColorStop(0.5, s[1]); grad.addColorStop(1, s[2]);
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
     if (lowSun()) { // warm glow along the horizon where the sun is
       var warm = g.createRadialGradient(spot.sunX, hz, 10, spot.sunX, hz, Math.max(W, H) * 0.6);
@@ -151,251 +207,270 @@
       lit.addColorStop(0, "rgba(255,255,255,.2)"); lit.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = lit; g.fillRect(0, 0, W, hz);
     }
-    if (scene.clouds >= 6 || scene.fog) { // a soft cloud deck with some texture, painted small and stretched
-      var cc = cloudCols(), q = layer(W / 6, hz / 6 + 4), qg = q.getContext("2d");
-      seed = 41;
-      for (var i = 0; i < 46; i++) {
-        var x = rnd() * W / 6, y = rnd() * hz / 6 * 0.95, r = (14 + rnd() * 26) * u / 6 * 2.2;
-        var col = rnd() < 0.55 ? cc[1] : rnd() < 0.5 ? cc[0] : cc[2];
-        var rg = qg.createRadialGradient(x, y, 0, x, y, r);
-        rg.addColorStop(0, "rgba(" + col + "," + (0.22 + rnd() * 0.2).toFixed(2) + ")"); rg.addColorStop(1, "rgba(" + col + ",0)");
-        qg.fillStyle = rg; qg.beginPath(); qg.ellipse(x, y, r * 1.8, r * 0.7, 0, 0, 6.283); qg.fill();
-      }
-      g.imageSmoothingQuality = "high"; g.drawImage(q, 0, 0, W, hz + 24);
+    // painted cloud texture across the sky: a wispy, dappled patch on fair days, a full textured deck when grey
+    var cc = cloudCols(), half = 2, tw = Math.ceil(W / half), th = Math.ceil((hz + 10) / half), tex = null;
+    if (scene.clouds >= 6 || scene.fog) {
+      tex = noiseClouds({ w: tw, h: th, scale: 70 / half * u, stretch: 2.2, th: scene.kind === "storm" ? 0.05 : 0.18, soft: 0.35, alpha: scene.fog ? 0.7 : 0.95, cols: cc, seed: 3,
+        env: function (a, b) { return 1 - b * 0.55; } });
+    } else if (scene.clouds >= 1 || !scene.night) {
+      var cx = wide ? 0.62 : 0.55;
+      tex = noiseClouds({ w: tw, h: th, scale: 26 / half * u, stretch: 2.6, th: 0.56, soft: 0.22, alpha: scene.night ? 0.35 : 0.85, cols: cc, seed: 5,
+        env: function (a, b) { // a soft diagonal streak from the top towards the right, like high fair-weather cloud
+          var dx = a - (cx + (0.42 - b) * 0.55), band = 1 - Math.abs(dx) / 0.32;
+          return clamp(band, 0, 1) * clamp(1 - b * 1.15, 0, 1) * (scene.clouds >= 2 ? 1 : 0.8);
+        } });
     }
-    grain(g, 0, 0, W, hz, scene.night ? 0.025 : 0.035);
+    if (tex) { g.imageSmoothingQuality = "high"; g.drawImage(tex, 0, 0, tw * half, th * half); }
+    if (!scene.night) { // a gentle shade behind the big white text at the top left, so it stays readable over bright cloud
+      var sc = g.createRadialGradient(W * 0.18, H * 0.16, 0, W * 0.18, H * 0.16, Math.max(W * 0.6, H * 0.3));
+      sc.addColorStop(0, "rgba(14,40,80,.2)"); sc.addColorStop(1, "rgba(14,40,80,0)");
+      g.fillStyle = sc; g.fillRect(0, 0, W, hz);
+    }
+    grain(g, 0, 0, W, hz, 0.012);
     L.sky = o.c;
   }
 
   function paintFar() {
-    var o = hiLayer(), g = o.g, haze = pal.sky[2];
-    // the lake
-    var wg = g.createLinearGradient(0, hz, 0, crest + H * 0.04);
-    wg.addColorStop(0, pal.water[0]); wg.addColorStop(1, pal.water[1]);
+    var o = hiLayer(), g = o.g, haze = pal.sky[2], wa = pal.water, x;
+    // the lake: light at the far edge, a bright band in the middle, paler again near the shore
+    var bottom = crest + H * 0.04;
+    var wg = g.createLinearGradient(0, hz, 0, bottom);
+    wg.addColorStop(0, wa[0]); wg.addColorStop(0.45, wa[1]); wg.addColorStop(1, wa[2]);
     g.fillStyle = wg; g.fillRect(0, hz, W, H - hz);
-    seed = 61; // long faint reflection bands
-    for (var b = 0; b < 26; b++) {
-      var by = hz + 2 + Math.pow(rnd(), 1.4) * (crest - hz + 20), bx = rnd() * W, bw = (30 + rnd() * 140) * u;
-      g.fillStyle = rnd() < 0.6 ? "rgba(255,255,255," + (scene.night ? 0.04 : 0.1).toFixed(2) + ")" : "rgba(0,20,40,.07)";
-      g.fillRect(bx, by, bw, 0.8 + rnd() * 1.2);
+    // long streaks of light and shade, closer together near the horizon
+    seed = 61;
+    var nS = Math.round(W * 0.9), streakDark = shade(wa[1], -0.3);
+    for (var b = 0; b < nS; b++) {
+      var f = Math.pow(rnd(), 1.7), by = hz + 1 + f * (bottom - hz), bx = rnd() * W * 1.2 - W * 0.1, bw = (20 + rnd() * 160) * u * (0.4 + f);
+      var light = rnd() < 0.62;
+      g.fillStyle = light ? "#ffffff" : streakDark; g.globalAlpha = light ? (scene.night ? 0.05 : 0.16) * (0.4 + rnd()) : 0.06 + rnd() * 0.08;
+      g.fillRect(bx, by, bw, (0.5 + f * 1.6) * Math.max(1, u * 0.8));
     }
-    // two rows of hazy hills far across the lake
+    g.globalAlpha = 1;
+    // distant hazy hills: a long low coast on the left and islands on the right
     function row(yb, amp, f, ph, col, from, to) {
       g.fillStyle = col; g.beginPath(); g.moveTo(from, hz + 1);
-      for (var x = from; x <= to; x += 4) {
-        var e = Math.sin(Math.PI * clamp((x - from) / (to - from), 0, 1)); // tapers into the water at both ends
-        g.lineTo(x, yb - amp * e * (0.6 + 0.4 * Math.sin(x * f + ph)) - amp * 0.25 * e * Math.sin(x * f * 3.1 + ph));
+      for (var xx = from; xx <= to; xx += 3) {
+        var e = Math.sin(Math.PI * clamp((xx - from) / (to - from), 0, 1));
+        g.lineTo(xx, yb - amp * e * (0.6 + 0.4 * Math.sin(xx * f + ph)) - amp * 0.25 * e * Math.sin(xx * f * 3.1 + ph));
       }
       g.lineTo(to, hz + 1); g.closePath(); g.fill();
     }
-    row(hz, H * 0.022, 6 / W, 1.3, mix(pal.far, haze, 0.55), W * 0.28, W * 1.15);
-    row(hz, H * 0.03, 9 / W, 4.1, mix(pal.far, haze, 0.25), W * 0.62, W * 1.05);
-    row(hz, H * 0.014, 20 / W, 2.2, mix(pal.far, haze, 0.35), W * (wide ? 0.18 : 0.36), W * (wide ? 0.27 : 0.47));
-    // haze over the far shore
-    var hg = g.createLinearGradient(0, hz - H * 0.035, 0, hz + 3);
-    hg.addColorStop(0, rgba(haze.length === 7 ? haze : "#ffffff", 0)); hg.addColorStop(1, rgba(haze, scene.fog ? 0.7 : 0.45));
-    g.fillStyle = hg; g.fillRect(0, hz - H * 0.035, W, H * 0.035 + 3);
+    var farCol = mix(pal.far, haze, 0.35);
+    row(hz, H * 0.02, 6 / W, 1.3, mix(pal.far, haze, 0.6), W * 0.25, W * 1.15);
+    row(hz, H * 0.028, 9 / W, 4.1, farCol, W * 0.66, W * 1.08);
+    row(hz, H * 0.012, 20 / W, 2.2, mix(pal.far, haze, 0.45), W * (wide ? 0.18 : 0.33), W * (wide ? 0.27 : 0.45));
+    row(hz, H * 0.016, 11 / W, 0.4, mix(pal.far, haze, 0.5), -W * 0.05, W * 0.3);
+    // the far shore's reflection and the haze over it
+    g.fillStyle = rgba(haze, 0.25); g.fillRect(0, hz, W, 2);
+    var hg = g.createLinearGradient(0, hz - H * 0.04, 0, hz + 6);
+    hg.addColorStop(0, rgba(haze, 0)); hg.addColorStop(1, rgba(haze, scene.fog ? 0.75 : 0.5));
+    g.fillStyle = hg; g.fillRect(0, hz - H * 0.04, W, H * 0.04 + 6);
     // a small island with a lighthouse
-    var lx = spot.light, ly = hz + (crest - hz) * 0.22, s = u;
-    g.fillStyle = mix(pal.shore[1], haze, 0.35); g.beginPath(); g.ellipse(lx, ly, 22 * s, 4.5 * s, 0, Math.PI, 0); g.fill();
+    var lx = spot.light, ly = hz + (crest - hz) * 0.2, s = u;
+    g.fillStyle = mix(pal.shore[1], haze, 0.4); g.beginPath(); g.ellipse(lx, ly, 22 * s, 4.5 * s, 0, Math.PI, 0); g.fill();
     g.fillStyle = mix(pal.shore[0], haze, 0.3); g.beginPath(); g.ellipse(lx - 4 * s, ly, 13 * s, 3 * s, 0, Math.PI, 0); g.fill();
-    var tw = 3.4 * s, th = 17 * s, top = ly - 3 * s - th, white = scene.night ? "#9aa6bd" : "#f4f1ea";
-    g.fillStyle = white; g.beginPath(); g.moveTo(lx - tw, ly - 3 * s); g.lineTo(lx - tw * 0.7, top); g.lineTo(lx + tw * 0.7, top); g.lineTo(lx + tw, ly - 3 * s); g.closePath(); g.fill();
+    var tw = 3.4 * s, th = 17 * s, top = ly - 3 * s - th, white = scene.night ? "#9aa6bd" : "#f6f3ec";
+    var tg = g.createLinearGradient(lx - tw, 0, lx + tw, 0); tg.addColorStop(0, white); tg.addColorStop(1, shade(scene.night ? "#9aa6bd" : "#f6f3ec", -0.18));
+    g.fillStyle = tg; g.beginPath(); g.moveTo(lx - tw, ly - 3 * s); g.lineTo(lx - tw * 0.7, top); g.lineTo(lx + tw * 0.7, top); g.lineTo(lx + tw, ly - 3 * s); g.closePath(); g.fill();
     g.fillStyle = scene.night ? "#7a3a3a" : "#c8423a"; g.fillRect(lx - tw * 0.85, top + th * 0.35, tw * 1.7, th * 0.2); g.fillRect(lx - tw * 0.78, top + th * 0.05, tw * 1.56, th * 0.13);
     g.fillStyle = "#3a3f4a"; g.fillRect(lx - tw * 0.9, top - 4.5 * s, tw * 1.8, 4.5 * s);
     g.fillStyle = scene.night ? "#2a2f3a" : "#5b6070"; g.beginPath(); g.moveTo(lx - tw, top - 4.5 * s); g.lineTo(lx, top - 8 * s); g.lineTo(lx + tw, top - 4.5 * s); g.closePath(); g.fill();
     spot.lamp = [lx, top - 2.3 * s];
-    // its reflection
-    g.fillStyle = rgba(scene.night ? "#9aa6bd" : "#ffffff", 0.12); g.fillRect(lx - tw * 0.8, ly + 1, tw * 1.6, th * 0.6);
+    g.fillStyle = rgba(scene.night ? "#9aa6bd" : "#ffffff", 0.14); g.fillRect(lx - tw * 0.8, ly + 1, tw * 1.6, th * 0.6);
+    grain(g, 0, hz - H * 0.05, W, bottom - hz + H * 0.05, 0.015);
     L.far = o.c;
   }
 
   function paintLand() {
-    var o = hiLayer(), g = o.g, x, i, snow = scene.kind === "snow", night = scene.night;
-    // ---- the left shore: fields, hedges, trees and a cottage
+    var o = hiLayer(), g = o.g, x, i, snow = scene.kind === "snow", night = scene.night, haze = pal.sky[2];
+    // ---- the left shore, hazy with distance: fields, hedgerows, small trees and a cottage
     var sl = shoreLine();
+    g.save();
     g.beginPath(); g.moveTo(0, sl);
     for (x = 0; x <= spot.shoreEnd; x += 3) g.lineTo(x, yShore(x));
     g.lineTo(spot.shoreEnd, sl); g.closePath();
     var sg = g.createLinearGradient(0, hz - H * 0.05, 0, sl);
     sg.addColorStop(0, pal.shore[0]); sg.addColorStop(1, pal.shore[1]);
     g.fillStyle = sg; g.fill();
-    g.save(); g.clip();
-    seed = 71; // fields in bands that follow the slope, split by hedgerows
-    var bands = 5, hedge = shade(pal.shore[1], snow ? -0.2 : -0.38);
+    g.clip();
+    seed = 71;
+    var bands = 5, hedge = shade(pal.shore[1], snow ? -0.2 : -0.3), span = sl - hz + H * 0.04;
     for (i = 1; i <= bands; i++) {
-      var off = i * (sl - hz + H * 0.04) / (bands + 1), tone = i % 2 ? rgba("#ffffff", snow ? 0.1 : 0.07) : rgba("#2a3a10", 0.07);
-      g.fillStyle = tone; g.beginPath();
+      var off = i * span / (bands + 1);
+      g.fillStyle = i % 2 ? rgba("#ffffff", snow ? 0.1 : 0.08) : rgba("#2a3a10", 0.06);
+      g.beginPath();
       for (x = 0; x <= spot.shoreEnd; x += 4) g.lineTo(x, yShore(x) + off);
-      for (x = spot.shoreEnd; x >= 0; x -= 4) g.lineTo(x, yShore(x) + off - (sl - hz + H * 0.04) / (bands + 1));
+      for (x = spot.shoreEnd; x >= 0; x -= 4) g.lineTo(x, yShore(x) + off - span / (bands + 1));
       g.closePath(); g.fill();
-      g.strokeStyle = hedge; g.lineWidth = 1.6 * u; g.setLineDash([2 * u, 1.2 * u]); g.beginPath();
+      g.strokeStyle = hedge; g.lineWidth = 1.4 * u; g.setLineDash([1.8 * u, 1.2 * u]); g.beginPath();
       for (x = 0; x <= spot.shoreEnd; x += 4) { var hy = yShore(x) + off; if (x) g.lineTo(x, hy); else g.moveTo(x, hy); }
-      g.stroke();
-      g.setLineDash([]);
-      var cut = spot.shoreEnd * (0.15 + rnd() * 0.6); // a hedge running down the slope
-      g.lineWidth = 1.3 * u; g.beginPath(); g.moveTo(cut, yShore(cut) + off - (sl - hz) / bands); g.lineTo(cut - 6 * u, yShore(cut) + off); g.stroke();
+      g.stroke(); g.setLineDash([]);
     }
-    g.fillStyle = rgba(pal.water[0], 0.25); g.fillRect(0, sl - 2, spot.shoreEnd, 2); // wet edge at the waterline
-    g.restore();
-    for (i = 0; i < 9; i++) { // small round trees dotted over the shore
+    for (i = 0; i < 9; i++) {
       x = spot.shoreEnd * (0.18 + rnd() * 0.72); var ty = yShore(x) + 1 + rnd() * (sl - yShore(x)) * 0.6, ts = (0.6 + rnd() * 0.4) * u;
-      g.fillStyle = shade(pal.shore[1], -0.45); g.fillRect(x - 0.7 * ts, ty - 6 * ts, 1.4 * ts, 6 * ts);
-      g.fillStyle = shade(pal.shore[1], -0.25); g.beginPath(); g.ellipse(x, ty - 8 * ts, 4.5 * ts, 5.5 * ts, 0, 0, 6.283); g.fill();
-      g.fillStyle = snow ? "rgba(255,255,255,.7)" : rgba("#ffffff", 0.12); g.beginPath(); g.ellipse(x - 1.3 * ts, ty - 10 * ts, 2.6 * ts, 2.1 * ts, 0, 0, 6.283); g.fill();
+      g.fillStyle = shade(pal.shore[1], -0.4); g.fillRect(x - 0.7 * ts, ty - 6 * ts, 1.4 * ts, 6 * ts);
+      g.fillStyle = shade(pal.shore[1], -0.2); g.beginPath(); g.ellipse(x, ty - 8 * ts, 4.5 * ts, 5.5 * ts, 0, 0, 6.283); g.fill();
+      g.fillStyle = snow ? "rgba(255,255,255,.7)" : rgba("#ffffff", 0.14); g.beginPath(); g.ellipse(x - 1.3 * ts, ty - 10 * ts, 2.6 * ts, 2.1 * ts, 0, 0, 6.283); g.fill();
     }
     // the cottage
-    var cx = spot.cottage, cy = yShore(cx) + 4 * u, cw = 22 * u, ch = 11 * u;
-    var wall = night ? "#6f6a68" : snow ? "#ece6dc" : "#efe6d4", roof = night ? "#3b2c2a" : "#7b4a3a";
+    var cx = spot.cottage, cy = yShore(cx) + 4 * u, cw = 20 * u, ch = 10 * u;
+    var wall = night ? "#6f6a68" : snow ? "#ece6dc" : "#f2ebdc", roof = night ? "#3b2c2a" : "#8a5644";
     g.fillStyle = wall; g.fillRect(cx - cw / 2, cy - ch, cw, ch);
-    g.fillStyle = shade(wall.length === 7 ? wall : "#efe6d4", -0.18); g.fillRect(cx + cw * 0.25, cy - ch, cw * 0.25, ch);
-    g.fillStyle = roof; g.beginPath(); g.moveTo(cx - cw / 2 - 2 * u, cy - ch); g.lineTo(cx - cw * 0.3, cy - ch - 8 * u); g.lineTo(cx + cw * 0.3, cy - ch - 8 * u); g.lineTo(cx + cw / 2 + 2 * u, cy - ch); g.closePath(); g.fill();
-    if (snow) { g.fillStyle = "#ffffff"; g.fillRect(cx - cw * 0.3, cy - ch - 8.5 * u, cw * 0.6, 2.2 * u); }
-    g.fillStyle = shade("#7b4a3a", -0.25); g.fillRect(cx + cw * 0.18, cy - ch - 12 * u, 3 * u, 6 * u); // chimney
-    spot.chimney = [cx + cw * 0.18 + 1.5 * u, cy - ch - 12 * u];
-    var lit = night || scene.phase === "dusk" || scene.kind === "storm";
-    spot.windows = lit;
-    g.fillStyle = lit ? "#ffd27a" : "#5b6a78";
-    g.fillRect(cx - cw * 0.36, cy - ch * 0.68, 3.4 * u, 3.4 * u); g.fillRect(cx - cw * 0.1, cy - ch * 0.68, 3.4 * u, 3.4 * u);
-    g.fillStyle = night ? "#3a2a22" : "#6b4a34"; g.fillRect(cx + cw * 0.12, cy - ch * 0.62, 3 * u, ch * 0.62);
-
-    // ---- the near hill
-    g.beginPath(); g.moveTo(0, H);
-    for (x = 0; x <= W + 4; x += 3) g.lineTo(x, yNear(x));
-    g.lineTo(W, H); g.closePath();
-    var ng = g.createLinearGradient(0, crest - H * 0.03, 0, H);
-    ng.addColorStop(0, pal.grass[0]); ng.addColorStop(0.18, pal.grass[1]); ng.addColorStop(1, shade(pal.grass[1], -0.4));
-    g.fillStyle = ng; g.fill();
-    g.save(); g.clip();
-    // light and shade across the slope
-    var lg = g.createLinearGradient(0, 0, W, 0);
-    lg.addColorStop(0, "rgba(0,0,0,.12)"); lg.addColorStop(0.6, "rgba(255,255,255,.06)"); lg.addColorStop(1, "rgba(0,0,0,.05)");
-    g.fillStyle = lg; g.fillRect(0, crest - H * 0.05, W, H);
-    // grass texture: thousands of short strokes, thickest near the top where it can be seen
-    seed = 83;
-    var light = shade(pal.grass[0], snow ? -0.08 : 0.12), dark = shade(pal.grass[1], -0.25), mid = pal.grass[0];
-    var n = Math.round(W * 7 * (wide ? 1 : 1.2));
-    g.lineCap = "round";
-    [dark, mid, light].forEach(function (col, k) {
-      g.strokeStyle = col; g.globalAlpha = k === 2 ? 0.55 : 0.4; g.lineWidth = (k === 2 ? 0.9 : 1.1) * u;
-      g.beginPath();
-      for (var j = 0; j < n; j++) {
-        var gx = rnd() * W, depth = Math.pow(rnd(), 2.2) * (H - crest) * 0.9, gy = yNear(gx) + 2 + depth;
-        var len = (3 + rnd() * 5) * u * (1 - depth / H), lean = (rnd() - 0.4) * 0.7;
-        g.moveTo(gx, gy); g.lineTo(gx + lean * len, gy - len);
-      }
-      g.stroke();
-    });
-    g.globalAlpha = 1;
-    grain(g, 0, crest - 20, W, H, 0.05);
+    g.fillStyle = "rgba(0,0,0,.12)"; g.fillRect(cx + cw * 0.25, cy - ch, cw * 0.25, ch);
+    g.fillStyle = roof; g.beginPath(); g.moveTo(cx - cw / 2 - 2 * u, cy - ch); g.lineTo(cx - cw * 0.3, cy - ch - 7.5 * u); g.lineTo(cx + cw * 0.3, cy - ch - 7.5 * u); g.lineTo(cx + cw / 2 + 2 * u, cy - ch); g.closePath(); g.fill();
+    if (snow) { g.fillStyle = "#ffffff"; g.fillRect(cx - cw * 0.3, cy - ch - 8 * u, cw * 0.6, 2.2 * u); }
+    g.fillStyle = shade("#7b4a3a", -0.25); g.fillRect(cx + cw * 0.18, cy - ch - 11 * u, 2.8 * u, 5.5 * u);
+    spot.chimney = [cx + cw * 0.18 + 1.4 * u, cy - ch - 11 * u];
+    var litW = night || scene.phase === "dusk" || scene.kind === "storm";
+    g.fillStyle = litW ? "#ffd27a" : "#5b6a78";
+    g.fillRect(cx - cw * 0.36, cy - ch * 0.68, 3.2 * u, 3.2 * u); g.fillRect(cx - cw * 0.1, cy - ch * 0.68, 3.2 * u, 3.2 * u);
+    g.fillStyle = night ? "#3a2a22" : "#6b4a34"; g.fillRect(cx + cw * 0.12, cy - ch * 0.62, 2.8 * u, ch * 0.62);
+    g.fillStyle = rgba(haze, night ? 0.12 : 0.28); g.fillRect(0, hz - H * 0.08, spot.shoreEnd, sl - hz + H * 0.08); // distance haze
     g.restore();
-    // rim light along the crest
-    g.strokeStyle = rgba(snow ? "#ffffff" : "#f4ffd8", night ? 0.12 : 0.35); g.lineWidth = 1.4 * u;
-    g.beginPath(); for (x = 0; x <= W + 4; x += 3) { if (x) g.lineTo(x, yNear(x) + 0.6); else g.moveTo(x, yNear(x) + 0.6); } g.stroke();
-    // tufts along the top edge
-    g.strokeStyle = shade(pal.grass[1], snow ? -0.1 : -0.1); g.lineWidth = 1 * u; g.beginPath();
-    for (x = 0; x < W; x += 2.2) { var by = yNear(x) + 1.5, bh = (2 + rnd() * 5) * u; g.moveTo(x, by); g.lineTo(x + (rnd() - 0.5) * 3 * u, by - bh); }
-    g.stroke();
-    // wildflowers and stones near the top
-    if (!snow) {
-      var fc = night ? ["#8a8fb0", "#6c7590", "#9a8fa8"] : ["#ffffff", "#ffe066", "#f7a8c8", "#c9a4ff", "#ffd1a1"];
-      for (i = 0; i < Math.round(W / 5); i++) {
-        x = rnd() * W; var fy = yNear(x) + 3 + Math.pow(rnd(), 1.6) * H * 0.09, fr = (0.9 + rnd() * 1.1) * u * (1 - (fy - crest) / H);
-        g.fillStyle = fc[Math.floor(rnd() * fc.length)]; g.beginPath(); g.arc(x, fy, fr, 0, 6.283); g.fill();
-        if (fr > 1.2 * u && !night) { g.fillStyle = "#f2b630"; g.beginPath(); g.arc(x, fy, fr * 0.35, 0, 6.283); g.fill(); }
+
+    // ---- the near hill, painted on its own so its lower part can be softened like a camera's depth of field
+    var hill = hiLayer(), h = hill.g;
+    h.beginPath(); h.moveTo(0, H);
+    for (x = 0; x <= W + 3; x += 3) h.lineTo(x, yNear(x));
+    h.lineTo(W, H); h.closePath();
+    var ng = h.createLinearGradient(0, crest - H * 0.03, 0, crest + H * 0.3);
+    ng.addColorStop(0, pal.grass[0]); ng.addColorStop(0.3, pal.grass[1]); ng.addColorStop(1, shade(pal.grass[1], -0.12));
+    h.fillStyle = ng; h.fill();
+    h.save(); h.clip();
+    // rolling mounds: lit tops and soft hollows
+    seed = 97;
+    var mounds = [[0.12, 0.05, 0.5], [0.55, 0.035, 0.6], [0.92, 0.06, 0.45], [0.3, 0.12, 0.7], [0.78, 0.14, 0.6]];
+    mounds.forEach(function (m, k) {
+      var mx = W * m[0], my = crest + H * m[1], r = W * m[2];
+      var lg = h.createRadialGradient(mx - r * 0.2, my - r * 0.12, 0, mx, my, r);
+      lg.addColorStop(0, rgba(snow ? "#ffffff" : "#e8f7b0", night ? 0.06 : 0.3)); lg.addColorStop(1, "rgba(255,255,255,0)");
+      h.fillStyle = lg; h.beginPath(); h.ellipse(mx, my, r, r * 0.22, 0, 0, 6.283); h.fill();
+      var dg = h.createRadialGradient(mx + r * 0.3, my + r * 0.16, 0, mx + r * 0.3, my + r * 0.16, r * 0.8);
+      dg.addColorStop(0, rgba("#1f5a52", night ? 0.15 : 0.18)); dg.addColorStop(1, "rgba(31,90,82,0)");
+      h.fillStyle = dg; h.beginPath(); h.ellipse(mx + r * 0.3, my + r * 0.16, r * 0.8, r * 0.16, 0, 0, 6.283); h.fill();
+    });
+    // fine grass texture: many thin short strokes at the screen's own resolution
+    seed = 83;
+    var light = shade(pal.grass[0], snow ? -0.06 : 0.18), dark = shade(pal.grass[1], -0.22), mid = mix(pal.grass[0], pal.grass[1], 0.5), warmG = night ? dark : snow ? "#dfe8f0" : "#d8e48c";
+    var n = Math.round(W * 16);
+    h.lineCap = "round";
+    [[dark, 0.32, 0.7], [mid, 0.4, 0.7], [light, 0.45, 0.6], [warmG, 0.35, 0.55]].forEach(function (cfg, k) {
+      h.strokeStyle = cfg[0]; h.globalAlpha = cfg[1]; h.lineWidth = cfg[2] * Math.max(1, u);
+      h.beginPath();
+      for (var j = 0; j < n / 4; j++) {
+        var gx = rnd() * W, depth = Math.pow(rnd(), 1.8) * (H - crest) * 0.5, gy = yNear(gx) + 1 + depth;
+        var len = (2.5 + rnd() * 4.5) * u * (1 + depth / H), lean = (rnd() - 0.45) * 0.8;
+        h.moveTo(gx, gy); h.lineTo(gx + lean * len, gy - len);
       }
-    } else { // drifts and bumps in the snow
+      h.stroke();
+    });
+    h.globalAlpha = 1;
+    // wildflowers and rocks near the top
+    if (!snow) {
+      var fc = night ? ["#8a8fb0", "#6c7590", "#9a8fa8"] : ["#ffffff", "#ffe066", "#ffd08a", "#f7b8d0", "#e9e2a0"];
+      for (i = 0; i < Math.round(W / 6); i++) {
+        x = rnd() * W; var fy = yNear(x) + 3 + Math.pow(rnd(), 1.8) * H * 0.07, fr = (0.7 + rnd() * 0.9) * u;
+        h.fillStyle = fc[Math.floor(rnd() * fc.length)]; h.globalAlpha = 0.85; h.beginPath(); h.arc(x, fy, fr, 0, 6.283); h.fill();
+      }
+      h.globalAlpha = 1;
+    } else {
       for (i = 0; i < 18; i++) {
         x = rnd() * W; var sy = yNear(x) + 6 + rnd() * H * 0.12, sr = (14 + rnd() * 26) * u;
-        var dg = g.createRadialGradient(x, sy, 0, x, sy, sr); dg.addColorStop(0, rnd() < 0.5 ? (night ? "rgba(255,255,255,.1)" : "rgba(255,255,255,.35)") : "rgba(110,130,160,.12)"); dg.addColorStop(1, "rgba(255,255,255,0)");
-        g.fillStyle = dg; g.beginPath(); g.ellipse(x, sy, sr, sr * 0.3, 0, 0, 6.283); g.fill();
+        var dg2 = h.createRadialGradient(x, sy, 0, x, sy, sr); dg2.addColorStop(0, rnd() < 0.5 ? (night ? "rgba(255,255,255,.1)" : "rgba(255,255,255,.35)") : "rgba(110,130,160,.12)"); dg2.addColorStop(1, "rgba(255,255,255,0)");
+        h.fillStyle = dg2; h.beginPath(); h.ellipse(x, sy, sr, sr * 0.3, 0, 0, 6.283); h.fill();
       }
     }
-    [0.07, 0.29, 0.43, 0.8, 0.97].forEach(function (f, k) {
-      var sx = W * f + (k - 2) * 4, sy = yNear(sx) + (4 + k * 3) * u, sw = (5 + (k % 3) * 2.5) * u;
-      g.fillStyle = night ? "#3a404c" : "#8d8f8a"; g.beginPath(); g.ellipse(sx, sy, sw, sw * 0.55, 0, 0, 6.283); g.fill();
-      g.fillStyle = night ? "rgba(255,255,255,.08)" : "rgba(255,255,255,.35)"; g.beginPath(); g.ellipse(sx - sw * 0.25, sy - sw * 0.2, sw * 0.5, sw * 0.22, -0.2, 0, 6.283); g.fill();
-      if (snow) { g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(sx, sy - sw * 0.35, sw * 0.8, sw * 0.25, 0, 0, 6.283); g.fill(); }
+    [0.06, 0.2, 0.27, 0.83, 0.97].forEach(function (f, k) {
+      var sx = W * f + (k - 2) * 4, sy = yNear(sx) + (3 + k * 2) * u, sw = (5 + (k % 3) * 3) * u;
+      var rg = h.createLinearGradient(0, sy - sw * 0.5, 0, sy + sw * 0.4);
+      rg.addColorStop(0, night ? "#4a4e58" : "#c4a782"); rg.addColorStop(1, night ? "#2c3038" : "#8a6a4c");
+      h.fillStyle = rg; h.beginPath(); h.ellipse(sx, sy, sw, sw * 0.42, 0, Math.PI, 0); h.lineTo(sx + sw, sy + sw * 0.1); h.lineTo(sx - sw, sy + sw * 0.1); h.fill();
+      if (snow) { h.fillStyle = "#ffffff"; h.beginPath(); h.ellipse(sx, sy - sw * 0.3, sw * 0.8, sw * 0.2, 0, 0, 6.283); h.fill(); }
     });
+    h.restore();
+    // a light edge along the top, then clumps of tall wild grass in greens, straw and rust
+    h.strokeStyle = rgba(snow ? "#ffffff" : "#f6ffd8", night ? 0.12 : 0.5); h.lineWidth = 1.2 * u;
+    h.beginPath(); for (x = 0; x <= W + 3; x += 3) { if (x) h.lineTo(x, yNear(x) + 0.6); else h.moveTo(x, yNear(x) + 0.6); } h.stroke();
+    var tuftCols = night ? ["#3e5a4e", "#4a5e48", "#56604a", "#2f4a40"] : snow ? ["#c8d2da", "#b8a888", "#d8dee4", "#a6b0a0"] : ["#8cc276", "#c8d36a", "#dcb860", "#d99a5a", "#a9cf7e", "#e8dc98"];
+    h.lineWidth = 0.9 * Math.max(1, u); h.lineCap = "round";
+    var clumps = Math.round(W / 22);
+    for (i = 0; i < clumps; i++) {
+      var edge = rnd(), cxp = edge < 0.35 ? rnd() * W * 0.3 : edge < 0.7 ? W * (0.7 + rnd() * 0.3) : rnd() * W; // thicker at both sides
+      var tu = Math.min(u, 1.15), cw2 = (8 + rnd() * 18) * u, tall = (8 + rnd() * 14) * tu;
+      for (var b = 0; b < 26; b++) {
+        var bx = cxp + (rnd() - 0.5) * cw2, by = yNear(bx) + 2 + rnd() * 2, bh = tall * (0.4 + rnd() * 0.6), lean = (rnd() - 0.5) * 0.9;
+        h.strokeStyle = tuftCols[Math.floor(rnd() * tuftCols.length)]; h.globalAlpha = 0.85;
+        h.beginPath(); h.moveTo(bx, by); h.quadraticCurveTo(bx + lean * bh * 0.2, by - bh * 0.6, bx + lean * bh * 0.5, by - bh); h.stroke();
+        if (rnd() < 0.12 && !snow) { h.fillStyle = night ? "#6a7060" : "#e6d6a0"; h.beginPath(); h.ellipse(bx + lean * bh * 0.5, by - bh - 1.5 * u, 0.9 * u, 2.2 * u, lean * 0.5, 0, 6.283); h.fill(); }
+      }
+    }
+    h.globalAlpha = 1;
+    grain(h, 0, crest - 20, W, H, 0.02);
+    // soften the hill below the top like a photo focused on the animal, then fade into the page colour
+    var q = 3, soft = layer(W * DPR / q, H * DPR / q), sgc = soft.getContext("2d");
+    sgc.filter = "blur(" + (2.2 * u) + "px)"; sgc.drawImage(hill.c, 0, 0, soft.width, soft.height); sgc.filter = "none";
+    sgc.globalCompositeOperation = "destination-in";
+    var mg = sgc.createLinearGradient(0, (crest + H * 0.05) * DPR / q, 0, (crest + H * 0.16) * DPR / q);
+    mg.addColorStop(0, "rgba(0,0,0,0)"); mg.addColorStop(1, "rgba(0,0,0,1)");
+    sgc.fillStyle = mg; sgc.fillRect(0, 0, soft.width, soft.height);
+    h.setTransform(1, 0, 0, 1, 0, 0); h.imageSmoothingQuality = "high"; h.drawImage(soft, 0, 0, hill.c.width, hill.c.height); h.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var fadeTop = crest + H * 0.1, fadeEnd = Math.max(fadeTop + 60, crest + H * 0.5), fd = h.createLinearGradient(0, fadeTop, 0, fadeEnd);
+    [0, 0.2, 0.4, 0.6, 0.8, 1].forEach(function (t) { fd.addColorStop(t, rgba(pal.deep[0], (t * t * (3 - 2 * t)).toFixed(3))); }); // eased, so no band shows
+    h.fillStyle = fd; h.fillRect(0, fadeTop, W, fadeEnd - fadeTop);
+    var fd2 = h.createLinearGradient(0, fadeEnd, 0, H);
+    fd2.addColorStop(0, pal.deep[0]); fd2.addColorStop(1, pal.deep[1]);
+    h.fillStyle = fd2; h.fillRect(0, fadeEnd, W, H - fadeEnd + 1);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(hill.c, 0, 0); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+
     // the tree's trunk and branches (leaves move, so they are drawn each frame)
-    var tx = spot.tree, ty = yNear(tx) + 3 * u, bark = night ? "#2a2420" : "#5a4030", s = u;
-    g.fillStyle = "rgba(0,0,0,.18)"; g.beginPath(); g.ellipse(tx + 8 * s, ty, 26 * s, 4 * s, 0, 0, 6.283); g.fill();
-    g.fillStyle = bark; g.beginPath();
-    g.moveTo(tx - 5 * s, ty); g.quadraticCurveTo(tx - 2 * s, ty - 30 * s, tx - 3 * s, ty - 58 * s); g.lineTo(tx + 3 * s, ty - 58 * s); g.quadraticCurveTo(tx + 2 * s, ty - 30 * s, tx + 6 * s, ty); g.closePath(); g.fill();
+    var tx = spot.tree, tyy = yNear(tx) + 3 * u, bark = night ? "#2a2420" : "#6a4c38", s = u;
+    g.fillStyle = "rgba(20,50,40,.18)"; g.beginPath(); g.ellipse(tx + 8 * s, tyy, 26 * s, 4 * s, 0, 0, 6.283); g.fill();
+    var bgd = g.createLinearGradient(tx - 5 * s, 0, tx + 6 * s, 0); bgd.addColorStop(0, shade(night ? "#2a2420" : "#6a4c38", 0.15)); bgd.addColorStop(1, shade(night ? "#2a2420" : "#6a4c38", -0.3));
+    g.fillStyle = bgd; g.beginPath();
+    g.moveTo(tx - 5 * s, tyy); g.quadraticCurveTo(tx - 2 * s, tyy - 30 * s, tx - 3 * s, tyy - 58 * s); g.lineTo(tx + 3 * s, tyy - 58 * s); g.quadraticCurveTo(tx + 2 * s, tyy - 30 * s, tx + 6 * s, tyy); g.closePath(); g.fill();
     g.strokeStyle = bark; g.lineCap = "round";
-    [[-1, -34, -20, -56, 3.2], [1, -40, 18, -60, 2.8], [0, -50, -8, -74, 2.2], [1, -26, 14, -40, 2]].forEach(function (b) {
-      g.lineWidth = b[4] * s; g.beginPath(); g.moveTo(tx + b[0] * s, ty + b[1] * s); g.quadraticCurveTo(tx + b[2] * 0.4 * s, ty + (b[1] + b[3]) * 0.55 * s, tx + b[2] * s, ty + b[3] * s); g.stroke();
+    [[-1, -34, -20, -56, 3.2], [1, -40, 18, -60, 2.8], [0, -50, -8, -74, 2.2], [1, -26, 14, -40, 2]].forEach(function (bb) {
+      g.lineWidth = bb[4] * s; g.beginPath(); g.moveTo(tx + bb[0] * s, tyy + bb[1] * s); g.quadraticCurveTo(tx + bb[2] * 0.4 * s, tyy + (bb[1] + bb[3]) * 0.55 * s, tx + bb[2] * s, tyy + bb[3] * s); g.stroke();
     });
-    g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(tx - 3 * s, ty - 50 * s, 1.4 * s, 46 * s);
-    spot.canopy = [tx, ty - 66 * s];
+    spot.canopy = [tx, tyy - 66 * s];
     L.land = o.c;
   }
 
+  var spriteCache = {};
   function makeCloudSprites() {
-    var cc = cloudCols();
-    seed = 5;
-    cloudSprites = [0, 1, 2, 3, 4].map(function (k) {
-      var w = 420, h = 220, base = 150, t = layer(w, h), g = t.getContext("2d"), puffs = [];
-      var nP = 20 + Math.floor(rnd() * 8);
-      for (var i = 0; i < nP; i++) {
-        var px = 60 + rnd() * 300, mid = 1 - Math.abs(px - 210) / 210;
-        var r = 14 + rnd() * 16 + mid * 26, py = base - r * (0.35 + 0.6 * mid) - rnd() * 20 * mid;
-        px = clamp(px, r + 16, w - r - 16); py = Math.max(py, r + 16); // keep every puff inside the picture
-        puffs.push([px, py, r]);
-      }
-      puffs.sort(function (a, b) { return a[1] - b[1]; });
-      puffs.forEach(function (p) {
-        var sg = g.createRadialGradient(p[0], p[1] + p[2] * 0.25, 0, p[0], p[1] + p[2] * 0.25, p[2]);
-        sg.addColorStop(0, "rgba(" + cc[2] + ",.9)"); sg.addColorStop(0.75, "rgba(" + cc[2] + ",.6)"); sg.addColorStop(1, "rgba(" + cc[2] + ",0)");
-        g.fillStyle = sg; g.beginPath(); g.arc(p[0], p[1] + p[2] * 0.25, p[2], 0, 6.283); g.fill();
+    var cc = cloudCols(), key = cc.join("|");
+    if (!spriteCache[key]) {
+      spriteCache[key] = [0, 1, 2, 3].map(function (k) {
+        return noiseClouds({ w: 260, h: 136, scale: 30, stretch: 1.5, th: 0.42, soft: 0.2, alpha: 1, cols: cc, seed: 11 + k * 5,
+          env: function (a, b) { // a rounded heap with a flatter base, kept inside the picture
+            var ex = (a - 0.5) / 0.44, ey = b < 0.68 ? (b - 0.68) / 0.6 : (b - 0.68) / 0.2;
+            return clamp(1 - Math.sqrt(ex * ex + ey * ey), 0, 1) * 1.3;
+          } });
       });
-      puffs.forEach(function (p) {
-        var rg = g.createRadialGradient(p[0] - p[2] * 0.25, p[1] - p[2] * 0.4, p[2] * 0.1, p[0], p[1], p[2]);
-        rg.addColorStop(0, "rgba(" + cc[0] + ",.95)"); rg.addColorStop(0.55, "rgba(" + cc[1] + ",.8)"); rg.addColorStop(1, "rgba(" + cc[1] + ",0)");
-        g.fillStyle = rg; g.beginPath(); g.arc(p[0], p[1], p[2], 0, 6.283); g.fill();
+      spriteCache[key + "c"] = [0, 1].map(function (k) {
+        return noiseClouds({ w: 300, h: 80, scale: 16, stretch: 4, th: 0.5, soft: 0.25, alpha: scene.night ? 0.5 : 0.8, cols: [cc[0], cc[0], cc[1]], seed: 31 + k * 3,
+          env: function (a, b) { var ex = (a - 0.5) / 0.47, ey = (b - 0.5) / 0.42; return clamp(1 - (ex * ex + ey * ey), 0, 1); } });
       });
-      for (var wi = 0; wi < 10; wi++) { // ragged wisps round the edge
-        var wx = 40 + rnd() * 340, wy = base - 10 - rnd() * 70, wr = 8 + rnd() * 12;
-        var wg = g.createRadialGradient(wx, wy, 0, wx, wy, wr); wg.addColorStop(0, "rgba(" + cc[1] + ",.35)"); wg.addColorStop(1, "rgba(" + cc[1] + ",0)");
-        g.fillStyle = wg; g.beginPath(); g.ellipse(wx, wy, wr * 1.8, wr * 0.7, 0, 0, 6.283); g.fill();
-      }
-      // flatter, darker base
-      g.globalCompositeOperation = "source-atop";
-      var bg = g.createLinearGradient(0, base - 60, 0, base + 30);
-      bg.addColorStop(0, "rgba(" + cc[2] + ",0)"); bg.addColorStop(1, "rgba(" + cc[2] + ",.6)");
-      g.fillStyle = bg; g.fillRect(0, 0, w, h);
-      g.globalCompositeOperation = "source-over";
-      var c = layer(w, h), cg = c.getContext("2d");
-      cg.filter = "blur(3.5px)"; cg.drawImage(t, 0, 0); cg.filter = "none";
-      cg.globalAlpha = 0.35; cg.drawImage(t, 0, 0); // a little texture on top of the soft one
-      return c;
-    });
-    cirrusSprites = [0, 1].map(function () {
-      var w = 520, h = 140, t = layer(w, h), g = t.getContext("2d"), col = scene.night ? "150,165,200" : lowSun() ? "255,215,190" : "255,255,255";
-      g.lineCap = "round";
-      for (var i = 0; i < 34; i++) {
-        var x = 30 + rnd() * 300, y = 30 + rnd() * 80, len = 60 + rnd() * 170;
-        g.strokeStyle = "rgba(" + col + "," + (0.06 + rnd() * 0.16).toFixed(2) + ")"; g.lineWidth = 1 + rnd() * 4;
-        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + len * 0.5, y - 10 - rnd() * 14, Math.min(w - 10, x + len), y + rnd() * 10 - 4); g.stroke();
-      }
-      var c = layer(w, h), cg = c.getContext("2d"); cg.filter = "blur(1.6px)"; cg.drawImage(t, 0, 0); cg.filter = "none";
-      return c;
-    });
+    }
+    cloudSprites = spriteCache[key]; cirrusSprites = spriteCache[key + "c"];
     fogSprite = layer(400, 80);
     var fg = fogSprite.getContext("2d"), fgrad = fg.createRadialGradient(200, 40, 5, 200, 40, 200);
     var fc = scene.night ? "150,160,175" : "235,238,242";
     fgrad.addColorStop(0, "rgba(" + fc + ",.75)"); fgrad.addColorStop(1, "rgba(" + fc + ",0)");
     fg.setTransform(1, 0, 0, 0.2, 0, 32); fg.fillStyle = fgrad; fg.beginPath(); fg.arc(200, 40, 200, 0, 6.283); fg.fill();
     // leaf clusters for the tree: one in shade, one in light
-    var dark = shade(pal.grass[1], scene.night ? -0.2 : -0.3), midc = shade(pal.grass[1], -0.05), lightc = shade(pal.grass[0], 0.06);
+    seed = 5;
+    var dark = shade(pal.grass[1], scene.night ? -0.3 : -0.35), midc = shade(pal.grass[1], -0.1), lightc = shade(pal.grass[0], -0.05);
     if (scene.kind === "snow") { dark = scene.night ? "#2c3a34" : "#3d5a48"; midc = scene.night ? "#3a4a42" : "#557a5e"; lightc = scene.night ? "#4c5c54" : "#6e9474"; }
     leafSprites = [[dark, midc], [midc, lightc]].map(function (cols, k) {
       var sz = Math.round(44 * u * DPR), c = layer(sz, sz), g = c.getContext("2d"), r = sz / 2;
-      for (var i = 0; i < 46; i++) {
-        var a = rnd() * 6.283, d = Math.sqrt(rnd()) * r * 0.72, x = r + Math.cos(a) * d, y = r + Math.sin(a) * d * 0.8;
+      for (var i = 0; i < 70; i++) {
+        var a = rnd() * 6.283, d = Math.sqrt(rnd()) * r * 0.74, x = r + Math.cos(a) * d, y = r + Math.sin(a) * d * 0.8;
         var upper = y < r; g.fillStyle = upper && k ? cols[1] : cols[upper ? 1 : 0];
-        g.beginPath(); g.ellipse(x, y, r * 0.16, r * 0.1, a, 0, 6.283); g.fill();
+        g.globalAlpha = 0.9; g.beginPath(); g.ellipse(x, y, r * 0.13, r * 0.08, a, 0, 6.283); g.fill();
       }
+      g.globalAlpha = 1;
       if (scene.kind === "snow") { g.fillStyle = "rgba(255,255,255,.85)"; for (var j = 0; j < 9; j++) { g.beginPath(); g.ellipse(r + (rnd() - 0.5) * r, r * 0.45 + rnd() * r * 0.2, r * 0.22, r * 0.08, 0, 0, 6.283); g.fill(); } }
       return c;
     });
@@ -429,7 +504,7 @@
     var nb = Math.round(W / (wide ? 3.2 : 2.6));
     for (var b = 0; b < nb; b++) {
       var bx = rnd() * W, flower = rnd() < 0.07 && scene.kind !== "snow";
-      blades.push({ x: bx, y: yNear(bx) + 1 + rnd() * 3 * u, h: (flower ? 10 + rnd() * 6 : 5 + rnd() * 9) * u, ph: rnd() * 6.28, dark: rnd() < 0.5, flower: flower, fc: ["#ffffff", "#ffe066", "#f7a8c8", "#c9a4ff"][Math.floor(rnd() * 4)] });
+      blades.push({ x: bx, y: yNear(bx) + 1 + rnd() * 3 * u, h: (flower ? 10 + rnd() * 6 : 5 + rnd() * 9) * Math.min(u, 1.15), ph: rnd() * 6.28, dark: rnd() < 0.5, flower: flower, fc: ["#ffffff", "#ffe066", "#f7a8c8", "#c9a4ff"][Math.floor(rnd() * 4)] });
     }
     // water sparkles
     seed = 151; shimmer = [];
@@ -582,7 +657,7 @@
 
   function drawBlades(g, t) {
     var ts = t / 1000, wf = scene.wind / 60, speed = 1.1 + wf * 1.6;
-    var cols = [shade(pal.grass[1], -0.12), shade(pal.grass[0], scene.kind === "snow" ? -0.12 : 0.05)];
+    var cols = [mix(pal.grass[0], pal.grass[1], 0.55), shade(pal.grass[0], scene.kind === "snow" ? -0.12 : 0.12)];
     g.lineWidth = 1.1 * u; g.lineCap = "round";
     [0, 1].forEach(function (k) {
       g.strokeStyle = cols[k]; g.beginPath();
@@ -780,7 +855,7 @@
     // the keyboard opening (or a bar sliding) changes only the height: keep the picture as it is
     if (!force && W && nW === W && (nH < H || nH - H < H * 0.12)) return;
     var oldW = W, oldTarget = spot.animal;
-    DPR = Math.min(root.devicePixelRatio || 1, 1.75);
+    DPR = Math.min(root.devicePixelRatio || 1, 3); // the phone's full sharpness
     W = nW; H = nH;
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     cv.style.width = W + "px"; cv.style.height = H + "px";
@@ -834,7 +909,7 @@
       return api.colours();
     },
     colours: function () {
-      return { tint: pal.tint, top: pal.sky[0], bottom: shade(pal.grass[1], -0.35), night: scene ? scene.night : false, kind: scene ? scene.kind : "clear" };
+      return { tint: pal.tint, top: pal.sky[0], bottom: pal.deep[1], night: scene ? scene.night : false, kind: scene ? scene.kind : "clear" };
     },
     scene: function () { return scene; },
     animal: function () { return walker ? walker.kind : null; },
