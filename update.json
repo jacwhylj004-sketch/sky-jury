@@ -1,0 +1,78 @@
+{
+    "build":  1,
+    "name":  "1.1.0",
+    "shell":  1,
+    "notes":  "First version with the Update button.",
+    "files":  [
+                  {
+                      "path":  "index.html",
+                      "sha256":  "555b81a5534abd9268744f73b8e21ec40c25eb77b25f8b9f816697870d339147",
+                      "size":  3340
+                  },
+                  {
+                      "path":  "manifest.webmanifest",
+                      "sha256":  "dcd9d9c9e512212bdb000874e5390951df5b7d8627ed619984412d1207a1faf0",
+                      "size":  574
+                  },
+                  {
+                      "path":  "sw.js",
+                      "sha256":  "226b6844cbc6a420c42852a1d433dff4a15ab84777b1f23881702b3e1c232a05",
+                      "size":  1365
+                  },
+                  {
+                      "path":  "version.json",
+                      "sha256":  "c0f524197a8396bfe03df5d9f0147c216383fe84a51124dc320ca571a131b453",
+                      "size":  118
+                  },
+                  {
+                      "path":  "css/style.css",
+                      "sha256":  "fcd5168250b3e16408d324b920ba7c8ddcb6a1838d595a67ca131209017123a7",
+                      "size":  12875
+                  },
+                  {
+                      "path":  "icons/icon-192.png",
+                      "sha256":  "6ae9bc1b250e9c421e6f2d1c2dfa988c3d0f16d5d3f091e563e483759f3d98b0",
+                      "size":  15196
+                  },
+                  {
+                      "path":  "icons/icon-512.png",
+                      "sha256":  "48a71afeb59cb9017931a5683066ee166cc9c8cc3bd5c1e9ba5135e0660cd6e4",
+                      "size":  30380
+                  },
+                  {
+                      "path":  "icons/icon-maskable-512.png",
+                      "sha256":  "8037e169e72616dd319a00d55ae1ce4fc636d78b0d8f219db49895d041336fb9",
+                      "size":  19294
+                  },
+                  {
+                      "path":  "js/app.js",
+                      "sha256":  "888657874ac3a00990cd2e672dbd8809c69b31f451b2c8b7d18ca150e47cb33e",
+                      "size":  40466
+                  },
+                  {
+                      "path":  "js/chart.js",
+                      "sha256":  "d33ea4c08ded4123650d11213ea4f6064016aa4a1868a6de24c18bd97c2d34ac",
+                      "size":  5720
+                  },
+                  {
+                      "path":  "js/engine.js",
+                      "sha256":  "660933621c7009253848a10264c2355552b4859db057bb4e3141c75b2ec5af14",
+                      "size":  21786
+                  },
+                  {
+                      "path":  "js/icons.js",
+                      "sha256":  "e7f6b035bcc7f7e8a8fc6758ab24387114b9b440f0ac5a2c0d2928a78d66b158",
+                      "size":  5209
+                  },
+                  {
+                      "path":  "js/models.js",
+                      "sha256":  "57452041c4f859a2f4f883e9339177fcc2cd5fcb5803f7c11a0432247b94e19f",
+                      "size":  5387
+                  },
+                  {
+                      "path":  "js/update.js",
+                      "sha256":  "000df084975e94b4102bade590c24376592075375329224c550c9652a95742ca",
+                      "size":  2298
+                  }
+              ]
+}
