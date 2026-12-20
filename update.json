@@ -1,8 +1,8 @@
 {
-    "build":  4,
-    "name":  "1.4.0",
+    "build":  5,
+    "name":  "1.5.0",
     "shell":  2,
-    "notes":  "Simpler main screen: a 5-day forecast (tap Next 16 days for the rest), no explanation text, and the skin type and the jury now live in Settings.",
+    "notes":  "Menus and detail screens (Settings, Places, days, hours, sources) are now frosted glass with the moving picture showing behind them, instead of a plain white or black panel.",
     "files":  [
                   {
                       "path":  "index.html",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "c498b90ed30cb8a8426edde5f0e117832661cff25254cd8d514f98a5fdf780a8",
+                      "sha256":  "ab94fec5d31b5eb084662baa294842888ec7124a45fc287455e05aa0883bf8ae",
                       "size":  1395
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "4945cd0d19170bc57fc7dc281e88b74228cbdce3cd37ceef39d1c016e316c006",
-                      "size":  225
+                      "sha256":  "536953a443893a4f69c1f3c141a9a1f658755d5201b7e254ec06351da9ee9c4e",
+                      "size":  254
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "ad05c0724d330f083491e9e78cf052e479e6493aaed4200bbf344cd98d518420",
-                      "size":  21323
+                      "sha256":  "38db77fe855b04755c9608c3847f9ca5b317ce32f87eec9e5d33df33069808e4",
+                      "size":  21928
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "37ebc07519daf27af9d9287573dc90f853bd05b44c42fac419c733c246b66c37",
-                      "size":  70556
+                      "sha256":  "6502c1cd4557c11bf34ea49b61fce6bc3df92f575b424f86039020458796d0b8",
+                      "size":  70580
                   },
                   {
                       "path":  "js/chart.js",

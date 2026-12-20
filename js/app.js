@@ -749,6 +749,7 @@
   function openSheet(title, html, after) {
     $("sheetTitle").textContent = title;
     $("sheetContent").innerHTML = html;
+    $("sheetContent").scrollTop = 0;
     $("sheet").hidden = false;
     document.body.classList.add("noscroll");
     if (after) after();
@@ -910,7 +911,7 @@
         if (state.result) renderUV(state.result);
       });
       if ($("sources")) $("sources").addEventListener("click", function (e) { var b = e.target.closest("[data-src]"); if (b) showSource(b.dataset.src, true); });
-      if (focus === "jury" && $("jurySec")) { var body = $("sheet").querySelector(".sheet-body"); body.scrollTop = $("jurySec").offsetTop - 60; }
+      if (focus === "jury" && $("jurySec")) $("sheetContent").scrollTop = $("jurySec").offsetTop - $("sheetContent").offsetTop - 10;
       $("openPlaces").addEventListener("click", showPlaces);
       $("saveSettings").addEventListener("click", function () {
         ["temp", "wind", "rain"].forEach(function (k) { var c = document.querySelector('input[name="' + k + '"]:checked'); if (c) S[k] = c.value; });
