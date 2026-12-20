@@ -1,13 +1,13 @@
 {
-    "build":  1,
-    "name":  "1.1.0",
-    "shell":  1,
-    "notes":  "First version with the Update button.",
+    "build":  2,
+    "name":  "1.2.0",
+    "shell":  2,
+    "notes":  "New look: a detailed moving picture that follows the weather, with an animal that walks in (which one depends on the weather), frosted cards, a 7-day hourly strip you can swipe, rain for the next 2 hours, UV and sun, and more places.",
     "files":  [
                   {
                       "path":  "index.html",
-                      "sha256":  "555b81a5534abd9268744f73b8e21ec40c25eb77b25f8b9f816697870d339147",
-                      "size":  3340
+                      "sha256":  "59534cf1406ce8d8b966632319ed45535e94a7efb443fa3f53c54006ade45e0c",
+                      "size":  4470
                   },
                   {
                       "path":  "manifest.webmanifest",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "226b6844cbc6a420c42852a1d433dff4a15ab84777b1f23881702b3e1c232a05",
-                      "size":  1365
+                      "sha256":  "e743ed1b806bd70f26fc94e4d4594b6ae4618d1bcca7e0d20af02bf9cf26a633",
+                      "size":  1395
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "c0f524197a8396bfe03df5d9f0147c216383fe84a51124dc320ca571a131b453",
-                      "size":  118
+                      "sha256":  "194fedd3bf844229b70b6d4c562f88632c16a712ec1309f607daf68c37521cfa",
+                      "size":  314
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "fcd5168250b3e16408d324b920ba7c8ddcb6a1838d595a67ca131209017123a7",
-                      "size":  12875
+                      "sha256":  "b897e715b75983360259ceb466419caf5456de0f56bb1761be5f7b9aa1d2c466",
+                      "size":  20508
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -45,9 +45,14 @@
                       "size":  19294
                   },
                   {
+                      "path":  "js/animals.js",
+                      "sha256":  "1140cf32add2623d1c50d8466e2f84271cd37c7704d74d361bcdac38b0f5ae53",
+                      "size":  12598
+                  },
+                  {
                       "path":  "js/app.js",
-                      "sha256":  "888657874ac3a00990cd2e672dbd8809c69b31f451b2c8b7d18ca150e47cb33e",
-                      "size":  40466
+                      "sha256":  "65a203358d23550be33f37fc92ab4afacf25833bc07767101fe3bb17678b097b",
+                      "size":  69027
                   },
                   {
                       "path":  "js/chart.js",
@@ -56,18 +61,23 @@
                   },
                   {
                       "path":  "js/engine.js",
-                      "sha256":  "660933621c7009253848a10264c2355552b4859db057bb4e3141c75b2ec5af14",
-                      "size":  21786
+                      "sha256":  "493f29bea8ba8b4391adfb743fe7b80b8f895f950d35369e78e0703d8e76649b",
+                      "size":  28173
                   },
                   {
                       "path":  "js/icons.js",
-                      "sha256":  "e7f6b035bcc7f7e8a8fc6758ab24387114b9b440f0ac5a2c0d2928a78d66b158",
-                      "size":  5209
+                      "sha256":  "f2139e476808a69e64106441fecf2354d894e451f1b3032339826ea4815cd83e",
+                      "size":  6811
                   },
                   {
                       "path":  "js/models.js",
-                      "sha256":  "57452041c4f859a2f4f883e9339177fcc2cd5fcb5803f7c11a0432247b94e19f",
-                      "size":  5387
+                      "sha256":  "8ef8786fd001f42e1238ad9df5834f3886d1e3101ed0a70d73c6c5ee02dd36a9",
+                      "size":  6378
+                  },
+                  {
+                      "path":  "js/sky.js",
+                      "sha256":  "731fcd84da20113c578d79375926bc7356ac2113cb9bf81dc559fbcf2e3a804a",
+                      "size":  51822
                   },
                   {
                       "path":  "js/update.js",

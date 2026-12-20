@@ -1,6 +1,6 @@
 {
-    "build":  1,
-    "name":  "1.1.0",
-    "notes":  "First version with the Update button.",
-    "shell":  1
+    "build":  2,
+    "name":  "1.2.0",
+    "notes":  "New look: a detailed moving picture that follows the weather, with an animal that walks in (which one depends on the weather), frosted cards, a 7-day hourly strip you can swipe, rain for the next 2 hours, UV and sun, and more places.",
+    "shell":  2
 }

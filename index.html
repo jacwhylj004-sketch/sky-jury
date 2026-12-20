@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f4f6f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1318" media="(prefers-color-scheme: dark)">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://data.hub.api.metoffice.gov.uk https://api.met.no; manifest-src 'self'; worker-src 'self'">
+<meta name="theme-color" content="#1f62c9" id="themeColor">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://api.bigdatacloud.net https://data.hub.api.metoffice.gov.uk https://api.met.no; manifest-src 'self'; worker-src 'self'">
 <title>Sky Jury</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -13,12 +12,15 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header class="top">
-  <button id="placeBtn" class="place" type="button" aria-label="Change place">
-    <span id="placeIcon" class="place-icon" aria-hidden="true"></span>
-    <span id="placeName">Finding you…</span>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<header class="top" id="top">
+  <button id="placeBtn" class="place" type="button" aria-label="Places">
+    <span class="place-row"><span id="placeIcon" class="place-icon" aria-hidden="true"></span><span id="placeName">Finding you…</span></span>
+    <span id="placeDots" class="dots" aria-hidden="true"></span>
   </button>
   <div class="top-actions">
+    <button id="placesBtn" class="icon-btn" type="button" aria-label="Places"></button>
     <button id="refreshBtn" class="icon-btn" type="button" aria-label="Refresh"></button>
     <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings"></button>
   </div>
@@ -26,43 +28,54 @@
 
 <main id="app" class="layout empty">
   <div class="col">
-    <div id="updateBanner"></div>
-    <section id="now" class="card hero" aria-live="polite">
+    <div id="updateBanner" class="o-update"></div>
+    <section id="now" class="hero o-hero" aria-live="polite">
       <div class="hero-msg" id="heroMsg">Getting forecasts from every model…</div>
     </section>
-    <section class="card">
-      <h2>Next 48 hours</h2>
-      <div id="hourly" class="hour-strip" role="list"></div>
+    <section class="card glass o-hourly" id="hourlyCard">
+      <p class="lead" id="summary"></p>
+      <div id="hourly" class="hour-strip" role="list" aria-label="Hourly forecast, swipe for more"></div>
+      <div class="card-foot"><span class="sub" id="hourlyFoot">Swipe for the next 7 days. Tap an hour for every model's figure.</span></div>
     </section>
-    <section class="card">
+    <section class="card glass o-nowcast" id="nowcastCard">
+      <div class="card-head"><h2>Next 2 hours</h2><span class="sub" id="nowcastSub"></span></div>
+      <div id="nowcast"></div>
+    </section>
+    <section class="card glass o-details">
+      <h2>Right now</h2>
+      <div id="details" class="details"></div>
+    </section>
+    <section class="card glass o-chart">
       <div class="card-head">
-        <h2>Temperature</h2>
+        <h2>Temperature, all models</h2>
         <span class="sub">Line: the combined forecast. Shaded: the range of models kept.</span>
       </div>
       <div id="tempChart" class="chart"></div>
-      <div class="card-head chart-gap">
-        <h2>Chance of rain</h2>
-      </div>
+      <div class="card-head chart-gap"><h2>Chance of rain</h2></div>
       <div id="rainChart" class="chart chart-short"></div>
     </section>
   </div>
   <div class="col">
-    <section class="card">
-      <h2>Next 16 days</h2>
+    <section class="card glass o-daily">
+      <div class="card-head"><h2>16-day forecast</h2><span class="sub">Day and night</span></div>
       <div id="daily" class="days" role="list"></div>
     </section>
-    <section class="card">
+    <section class="card glass o-uv" id="uvCard">
+      <div class="card-head"><h2>UV and sun</h2><span class="sub" id="uvSub"></span></div>
+      <div id="uv"></div>
+    </section>
+    <section class="card glass o-conf">
       <h2>How sure is it?</h2>
       <div id="confidence"></div>
     </section>
-    <section class="card">
+    <section class="card glass o-jury">
       <div class="card-head">
         <h2>The jury</h2>
         <span class="sub" id="jurySub"></span>
       </div>
       <div id="sources"></div>
     </section>
-    <footer class="credits" id="credits"></footer>
+    <footer class="credits o-credits" id="credits"></footer>
   </div>
 </main>
 
@@ -83,6 +96,8 @@
 <script src="js/engine.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/chart.js"></script>
+<script src="js/animals.js"></script>
+<script src="js/sky.js"></script>
 <script src="js/update.js"></script>
 <script src="js/app.js"></script>
 </body>

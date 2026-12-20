@@ -308,7 +308,7 @@
     hours.forEach(function (H) { hourByIndex[H.i] = H; });
 
     var days = [];
-    dates.forEach(function (date) {
+    dates.forEach(function (date, di) {
       var idxs = byDate[date];
       var lead = Math.max(0, (grid.times[idxs[0]] - now) / 3600 + 12);
       // Rain, wind and the day's picture only count the hours still to come (rain is labelled by the end of its
@@ -374,6 +374,11 @@
           if (pop != null && pop >= 35 && wetCodes.length) code = 80;
         }
       }
+      // the night's picture: 19:00 to 07:00 the next morning, from the combined hours still to come
+      var nightHours = idxs.concat(byDate[dates[di + 1]] || []).map(function (i) { return hourByIndex[i]; }).filter(function (H) {
+        return H && H.t > now - 3600 && ((H.local.date === date && H.local.hour >= 19) || (H.local.date !== date && H.local.hour < 7));
+      });
+      var nightCode = picture(nightHours);
       var tSd = ((rMax ? rMax.sd : 0) + (rMin ? rMin.sd : 0)) / 2;
       var cT = scoreSpread(tSd, 1.5), cR = pop == null ? 60 : scoreRain(pop), cW = rWind ? scoreSpread(rWind.sd, 6) : 60;
       var conf = 0.45 * cT + 0.4 * cR + 0.15 * cW;
@@ -383,15 +388,123 @@
         values[p.id] = { max: p.max, min: p.min, sum: p.sum, outMax: !!(rMax && rMax.dropped[p.id]), outMin: !!(rMin && rMin.dropped[p.id]), outSum: !!(rSum && rSum.dropped[p.id]) };
       });
       days.push({ date: date, partial: ahead.length < idxs.length, max: rMax.mean, min: rMin.mean, maxSd: rMax.sd, minSd: rMin.sd, maxRange: [rMax.min, rMax.max], minRange: [rMin.min, rMin.max],
-        precip: rSum ? rSum.mean : null, pop: pop, gust: rGust ? rGust.mean : null, wind: rWind ? rWind.mean : null, code: code,
+        precip: rSum ? rSum.mean : null, pop: pop, gust: rGust ? rGust.mean : null, wind: rWind ? rWind.mean : null, code: code, nightCode: nightCode,
         n: per.length, kept: Math.min(rMax.kept, rMin.kept), conf: Math.round(conf), confLabel: label(conf),
         confParts: { temp: Math.round(cT), rain: Math.round(cR), wind: Math.round(cW) }, values: values });
     });
     return days;
   }
 
+  /** One picture for a run of combined hours (used for the night): rain if at least two hours are likely wet. */
+  function picture(hours) {
+    if (!hours.length) return null;
+    var wet = hours.filter(function (H) { var g = group(H.code); return H.pop >= 50 && g !== "dry" && g !== "fog"; });
+    if (wet.length >= 2 || (wet.length === 1 && hours.length <= 3)) {
+      var g = {}, worst = 0, amount = 0;
+      wet.forEach(function (H) { var k = group(H.code); g[k] = (g[k] || 0) + 1; amount += H.precip || 0; worst = Math.max(worst, H.code); });
+      var level = amount < 2 ? 0 : amount < 10 ? 1 : 2;
+      if (g.thunder) return 95;
+      if ((g.snow || 0) >= wet.length / 2) return [71, 73, 75][level];
+      if ((g.freezing || 0) >= wet.length / 2) return 66;
+      if ((g.showers || 0) >= (g.rain || 0) + (g.drizzle || 0)) return [80, 81, 82][level];
+      if ((g.drizzle || 0) > (g.rain || 0)) return 53;
+      return [61, 63, 65][level];
+    }
+    var fog = hours.filter(function (H) { return group(H.code) === "fog"; }).length;
+    if (fog >= hours.length / 2) return 45;
+    var cloud = 0, n = 0;
+    hours.forEach(function (H) { if (H.cloud != null) { cloud += H.cloud; n++; } });
+    if (!n) return null;
+    cloud /= n;
+    var code = cloud < 20 ? 0 : cloud < 45 ? 1 : cloud < 75 ? 2 : 3;
+    if (wet.length === 1) code = 80;
+    return code;
+  }
+
+  // ---------- the next two hours, in 15-minute steps ----------
+  var NOW_WET = 0.05; // mm in 15 minutes (0.2 mm an hour) counts as rain
+  /**
+   * Open-Meteo minutely_15 JSON (several models) -> steps for the next two hours.
+   * Each step: t (end of the 15 minutes, as Open-Meteo labels sums), rate (combined mm an hour, outliers left out),
+   * chance (weighted share of models with rain), snow (share of the rain falling as snow), n (models).
+   * Uses the high-detail models; Open-Meteo's own blend (best_match) only where none of them covers the place.
+   */
+  function nowcast(json, now, steps) {
+    var m = json && json.minutely_15;
+    if (!m || !m.time || !Models) return null;
+    now = now != null ? now : Date.now() / 1000;
+    steps = steps || 8;
+    var has = function (id) { var a = m["precipitation_" + id]; return a && a.some(function (v) { return v != null; }); };
+    var list = Models.NOWCAST.filter(function (x) { return has(x.id); });
+    var blend = false;
+    if (!list.length && has("best_match")) { list = [{ id: "best_match", name: "Open-Meteo best match", family: "blend", weight: 1 }]; blend = true; }
+    if (!list.length) return null;
+    var out = [];
+    m.time.forEach(function (t, i) {
+      if (t <= now || out.length >= steps) return;
+      var items = [], fam = {};
+      list.forEach(function (x) { var v = m["precipitation_" + x.id][i]; if (v != null) { items.push({ x: x, v: v }); fam[x.family] = (fam[x.family] || 0) + 1; } });
+      if (!items.length) return;
+      var pts = items.map(function (it) { return { id: it.x.id, v: it.v, w: it.x.weight / Math.sqrt(fam[it.x.family]) }; });
+      var r = robust(pts, FLOOR.precipitation / 2, Math.log1p);
+      var wetW = 0, allW = 0, snowW = 0, snowAll = 0;
+      pts.forEach(function (p) {
+        if (r.dropped[p.id]) return;
+        allW += p.w; if (p.v >= NOW_WET) wetW += p.w;
+        var sn = m["snowfall_" + p.id];
+        if (sn && sn[i] != null && p.v >= NOW_WET) { snowAll += p.w; if (sn[i] * 0.7 >= p.v * 0.5) snowW += p.w; } // 1 cm of snow is about 0.7 mm of water
+      });
+      out.push({ t: t, rate: Math.max(0, r.mean) * 4, chance: allW ? wetW / allW * 100 : 0, snow: snowAll ? snowW / snowAll : 0, n: items.length,
+        values: pts.map(function (p) { return { id: p.id, rate: p.v * 4, out: !!r.dropped[p.id] }; }) });
+    });
+    if (!out.length) return null;
+    return { steps: out, models: list.map(function (x) { return x.id; }), blend: blend };
+  }
+  /** Rain rate words, as the Met Office uses them (mm an hour). */
+  function intensity(rate) { return rate < 0.5 ? "light" : rate < 4 ? "moderate" : "heavy"; }
+
+  // ---------- UV ----------
+  /**
+   * Hourly UV from two independent cloud-aware sources: Open-Meteo's forecast API (Met Office UKV in the UK,
+   * NOAA GFS elsewhere) and the CAMS atmosphere service (Open-Meteo air-quality API). Averaged where both answer.
+   */
+  function uvBlend(fc, cams) {
+    var by = {};
+    function add(h, src) {
+      if (!h || !h.time) return;
+      h.time.forEach(function (t, i) {
+        var u = h.uv_index ? h.uv_index[i] : null, c = h.uv_index_clear_sky ? h.uv_index_clear_sky[i] : null;
+        if (u == null && c == null) return;
+        var e = by[t] || (by[t] = { t: t, uv: [], clear: [] });
+        if (u != null) e.uv.push(u);
+        if (c != null) e.clear.push(c);
+        e[src] = u;
+      });
+    }
+    add(fc && fc.hourly, "fc"); add(cams && cams.hourly, "cams");
+    var mean = function (a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; };
+    return Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).map(function (t) {
+      var e = by[t];
+      return { t: t, uv: mean(e.uv), clear: mean(e.clear), fc: e.fc == null ? null : e.fc, cams: e.cams == null ? null : e.cams };
+    });
+  }
+  /** WHO UV index bands. */
+  function uvLevel(uv) {
+    if (uv == null) return null;
+    var u = Math.round(uv);
+    return u <= 2 ? "Low" : u <= 5 ? "Moderate" : u <= 7 ? "High" : u <= 10 ? "Very high" : "Extreme";
+  }
+  // Minimal erythema dose (J/m² erythemally weighted) by Fitzpatrick skin type I to VI.
+  var MED = [200, 250, 300, 450, 600, 1000];
+  /** Minutes in the sun before reddening, unprotected. 1 UV index = 0.025 W/m², so minutes = MED / (UV × 1.5). */
+  function burnMinutes(uv, skin) {
+    if (uv == null || uv < 0.5) return null;
+    return MED[Math.max(0, Math.min(5, (skin || 2) - 1))] / (uv * 1.5);
+  }
+
   var api = { robust: robust, wmedian: wmedian, circularMean: circularMean, group: group, consensusCode: consensusCode,
     fromOpenMeteo: fromOpenMeteo, fromMetNo: fromMetNo, fromMetOffice: fromMetOffice, metnoCode: metnoCode,
-    consensus: consensus, label: label, dayFormatter: dayFormatter };
+    consensus: consensus, label: label, dayFormatter: dayFormatter, picture: picture,
+    nowcast: nowcast, intensity: intensity, uvBlend: uvBlend, uvLevel: uvLevel, burnMinutes: burnMinutes };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SJEngine = api;
 })(this);

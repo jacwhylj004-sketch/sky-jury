@@ -57,14 +57,18 @@
   // small interface pictures
   var UI = {
     refresh: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>',
-    settings: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.4" fill="var(--bg)"/><circle cx="15" cy="17" r="2.4" fill="var(--bg)"/></g></svg>',
+    settings: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.6" fill="currentColor"/><circle cx="15" cy="17" r="2.6" fill="currentColor"/></g></svg>',
     close: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>',
     gps: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M21 3L3 10.5l7 2.5 2.5 7z"/></svg>',
     pin: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>',
     arrow: function (deg) { // points the way the wind blows to
       return '<svg class="wind-arrow" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="transform:rotate(' + Math.round((deg || 0) + 180) + 'deg)"><path fill="currentColor" d="M12 3l5 14-5-3-5 3z"/></svg>';
     },
-    drop: '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg>'
+    drop: '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg>',
+    places: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21s6-6.2 6-11a6 6 0 0 0-12 0c0 4.8 6 11 6 11z"/><circle cx="12" cy="10" r="2.2"/></g><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M19 3v5M16.5 5.5h5"/></svg>',
+    sunrise: '<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path class="i-sun" d="M12 34a12 12 0 0 1 24 0z"/><g class="i-ray"><line x1="24" y1="14" x2="24" y2="18"/><line x1="10" y1="22" x2="13" y2="24"/><line x1="38" y1="22" x2="35" y2="24"/></g><line x1="6" y1="35" x2="42" y2="35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M24 44v-6m-3 3 3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    sunset: '<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path class="i-sun dusk" d="M12 34a12 12 0 0 1 24 0z"/><g class="i-ray dusk"><line x1="24" y1="14" x2="24" y2="18"/><line x1="10" y1="22" x2="13" y2="24"/><line x1="38" y1="22" x2="35" y2="24"/></g><line x1="6" y1="35" x2="42" y2="35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M24 38v6m-3-3 3 3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    umbrella: '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-10 10h9v7a1.5 1.5 0 0 1-3 0h-2a3.5 3.5 0 0 0 7 0v-7h9A10 10 0 0 0 12 2z"/></svg>'
   };
 
   root.SJIcons = { icon: icon, words: words, UI: UI };

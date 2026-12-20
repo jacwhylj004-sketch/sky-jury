@@ -45,10 +45,22 @@
     { id: "metoffice_datahub", name: "Met Office site forecast", org: "UK Met Office DataHub (your key)", res: "post-processed BestData", family: "ukmo", weight: 1.2, native: true, needsKey: true }
   ];
 
+  // Minute-by-minute rain (the "Next 2 hours" card). Open-Meteo's 15-minute data: ICON-D2 and AROME France HD
+  // run natively every 15 minutes and both cover England; the Met Office UKV and the two HARMONIE runs are
+  // hourly models that Open-Meteo spreads over 15-minute steps, so they count for a little less.
+  // Checked with live requests on 2026-12-20 (Birmingham: all five answer; Glasgow: UKV and HARMONIE only).
+  var NOWCAST = [
+    { id: "icon_d2", name: "DWD ICON-D2", family: "dwd", weight: 1.0, native15: true },
+    { id: "meteofrance_arome_france_hd", name: "Météo-France AROME HD", family: "meteofrance", weight: 1.0, native15: true },
+    { id: "ukmo_uk_deterministic_2km", name: "Met Office UKV 2 km", family: "ukmo", weight: 0.85 },
+    { id: "knmi_harmonie_arome_europe", name: "KNMI HARMONIE-AROME", family: "harmonie", weight: 0.75 },
+    { id: "dmi_harmonie_arome_europe", name: "DMI HARMONIE-AROME", family: "harmonie", weight: 0.75 }
+  ];
+
   var VARS = ["temperature_2m", "apparent_temperature", "relative_humidity_2m", "precipitation", "precipitation_probability",
     "weather_code", "cloud_cover", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"];
 
-  var api = { MODELS: MODELS, EXTRA: EXTRA, VARS: VARS, all: MODELS.concat(EXTRA) };
+  var api = { MODELS: MODELS, EXTRA: EXTRA, VARS: VARS, NOWCAST: NOWCAST, all: MODELS.concat(EXTRA) };
   api.byId = {};
   api.all.forEach(function (m) { api.byId[m.id] = m; });
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SJModels = api;

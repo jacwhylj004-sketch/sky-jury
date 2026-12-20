@@ -1,14 +1,17 @@
-/* Sky Jury: finds you, asks every forecast source, and shows the combined forecast. */
+/* Sky Jury: finds you, asks every forecast source, and shows the combined forecast over a moving sky. */
 (function () {
   "use strict";
-  var E = window.SJEngine, M = window.SJModels, I = window.SJIcons, C = window.SJChart, U = window.SJUpdate;
+  var E = window.SJEngine, M = window.SJModels, I = window.SJIcons, C = window.SJChart, U = window.SJUpdate, SKY = window.SJSky;
   var Native = window.AndroidApp || null; // present inside the Android app
   var $ = function (id) { return document.getElementById(id); };
 
   // ---------- settings ----------
-  var DEFAULTS = { temp: "C", wind: "mph", rain: "mm", useGps: true, place: null, saved: [], moKey: "" };
+  // saved: other places [{name, area, lat, lon}]; useGps: the first page is where you are; page: the page showing.
+  var DEFAULTS = { temp: "C", wind: "mph", rain: "mm", useGps: true, place: null, saved: [], page: 0, skin: 2, moKey: "" };
   var S = load("sj.settings", DEFAULTS);
   Object.keys(DEFAULTS).forEach(function (k) { if (S[k] === undefined) S[k] = DEFAULTS[k]; });
+  if (S.place && !S.useGps && !S.saved.some(function (p) { return near(p, S.place, 1); })) S.saved.unshift(S.place); // from 1.1
+  S.place = null;
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? JSON.parse(JSON.stringify(d)) : v; } catch (e) { return JSON.parse(JSON.stringify(d)); } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full: carry on without saving */ } }
   function saveSettings() { save("sj.settings", S); }
@@ -39,6 +42,7 @@
   }
   function hhmm(t) { return fmt({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(t * 1000)); }
   function hh(t) { return fmt({ hour: "2-digit", hourCycle: "h23" }).format(new Date(t * 1000)); }
+  function wkday(t) { return fmt({ weekday: "short" }).format(new Date(t * 1000)); }
   function dayShort(t) { return fmt({ weekday: "short", day: "numeric" }).format(new Date(t * 1000)); }
   function dateOf(dateStr) { var p = dateStr.split("-"); return Date.UTC(+p[0], +p[1] - 1, +p[2], 12) / 1000; }
   function dayName(dateStr, i) {
@@ -47,6 +51,15 @@
     return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(dateOf(dateStr) * 1000));
   }
   function dayLong(dateStr) { return new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(dateOf(dateStr) * 1000)); }
+  /** A time in the next day or so, with "tomorrow" when it isn't today in that place. */
+  function when(t) { return hhmm(t) + (localDate(t) !== localDate(Date.now() / 1000) ? " tomorrow" : ""); }
+  /** Words for a failed request that a person can act on. */
+  function friendly(e) {
+    var m = String((e && e.message) || e || "");
+    if (/failed to fetch|networkerror|load failed|network request failed|err_internet|timed? ?out|abort/i.test(m) || (typeof navigator !== "undefined" && navigator.onLine === false)) return "Couldn't reach the forecast services. Check your internet connection";
+    return m.replace(/\.$/, "");
+  }
+  function localDate(t) { return fmt({ year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t * 1000)).split("/").reverse().join("-"); }
 
   // ---------- network ----------
   var pending = {}, seq = 0;
@@ -61,8 +74,14 @@
     location: function (ok, lat, lon, acc, msg) {
       var p = pending.loc; delete pending.loc;
       if (p) p(ok ? { lat: lat, lon: lon, acc: acc } : { error: msg || "Location is off" });
+    },
+    insets: function (top, bottom) { // the phone's status bar and navigation bar, which the sky now runs behind
+      document.documentElement.style.setProperty("--sat", top + "px");
+      document.documentElement.style.setProperty("--sab", bottom + "px");
     }
   };
+  if (Native && Native.insets) { try { var ins = String(Native.insets()).split(","); window.SJNative.insets(+ins[0] || 0, +ins[1] || 0); } catch (e) { /* older app */ } }
+
   /** Fetch through Android itself (lets the app identify itself and avoids browser limits). */
   function nativeGet(url, headers) {
     return new Promise(function (resolve) {
@@ -83,54 +102,79 @@
   }
   function r4(x) { return Math.round(x * 1e4) / 1e4; }
   function r3(x) { return Math.round(x * 1e3) / 1e3; }
+  function ll(lat, lon) { return "latitude=" + r3(lat) + "&longitude=" + r3(lon); }
 
   function openMeteo(lat, lon) {
     var ids = M.MODELS.map(function (m) { return m.id; }).join(",");
-    return getJSON("https://api.open-meteo.com/v1/forecast?latitude=" + r3(lat) + "&longitude=" + r3(lon) +
+    return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) +
       "&hourly=" + M.VARS.join(",") + "&models=" + ids + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh");
   }
+  // Sunrise, sunset, UV, and yesterday's figures (Open-Meteo's own best blend; one small request).
   function astro(lat, lon) {
-    return getJSON("https://api.open-meteo.com/v1/forecast?latitude=" + r3(lat) + "&longitude=" + r3(lon) +
-      "&daily=sunrise,sunset,uv_index_max&forecast_days=16&timezone=auto&timeformat=unixtime");
+    return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) +
+      "&daily=sunrise,sunset,daylight_duration,uv_index_max,uv_index_clear_sky_max,temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max" +
+      "&hourly=uv_index,uv_index_clear_sky&past_days=1&forecast_days=16&timezone=auto&timeformat=unixtime");
+  }
+  // UV from the EU's Copernicus atmosphere service (CAMS), a second, independent UV forecast.
+  function cams(lat, lon) {
+    return getJSON("https://air-quality-api.open-meteo.com/v1/air-quality?" + ll(lat, lon) + "&hourly=uv_index,uv_index_clear_sky&forecast_days=5&timezone=auto&timeformat=unixtime");
+  }
+  // The next two hours in 15-minute steps from the high-detail models (see models.js NOWCAST).
+  function minutely(lat, lon) {
+    var ids = M.NOWCAST.map(function (m) { return m.id; }).concat("best_match").join(",");
+    return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) + "&minutely_15=precipitation,snowfall&models=" + ids +
+      "&forecast_minutely_15=10&past_minutely_15=1&timezone=auto&timeformat=unixtime");
   }
 
   // MET Norway: needs an identifying User-Agent and asks apps to respect Expires and If-Modified-Since.
-  var METNO_UA = "SkyJury/1.0 (personal weather app; Android)";
+  var METNO_UA = "SkyJury/1.2 (personal weather app; Android)";
   function metno(lat, lon) {
     if (!Native || !Native.fetch) return Promise.resolve(null);
-    var key = r4(lat) + "," + r4(lon), c = load("sj.metno", {});
-    if (c.key === key && c.expires && Date.now() < c.expires && c.data) return Promise.resolve(c.data);
+    var key = r4(lat) + "," + r4(lon), all = load("sj.metno2", {}), c = all[key] || {};
+    if (c.expires && Date.now() < c.expires && c.data) return Promise.resolve(c.data);
     var h = { "User-Agent": METNO_UA, Accept: "application/json" };
-    if (c.key === key && c.lastModified) h["If-Modified-Since"] = c.lastModified;
+    if (c.lastModified && c.data) h["If-Modified-Since"] = c.lastModified;
     return nativeGet("https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=" + r4(lat) + "&lon=" + r4(lon), h).then(function (r) {
       var exp = Date.parse(r.headers.expires || r.headers.Expires || "") || Date.now() + 30 * 60000;
-      if (r.status === 304 && c.data) { c.expires = exp; save("sj.metno", c); return c.data; }
-      if (r.status !== 200) return c.key === key ? c.data || null : null;
+      if (r.status === 304 && c.data) { c.expires = exp; keepMetno(all, key, c); return c.data; }
+      if (r.status !== 200) return c.data || null;
       var data = JSON.parse(r.body);
-      save("sj.metno", { key: key, expires: exp, lastModified: r.headers["last-modified"] || r.headers["Last-Modified"] || null, data: data });
+      keepMetno(all, key, { expires: exp, lastModified: r.headers["last-modified"] || r.headers["Last-Modified"] || null, data: data, at: Date.now() });
       return data;
     }).catch(function () { return null; });
   }
+  function keepMetno(all, key, c) {
+    c.at = Date.now(); all[key] = c;
+    var keys = Object.keys(all).sort(function (a, b) { return (all[b].at || 0) - (all[a].at || 0); });
+    keys.slice(4).forEach(function (k) { delete all[k]; }); // the four places used most recently
+    save("sj.metno2", all);
+  }
 
   // Met Office DataHub site-specific: the free plan has a small daily allowance, so at most one call
-  // per 45 minutes for the same place, and never more than 50 in a day.
+  // per 45 minutes for each place, and never more than 50 in a day in all.
   function metOffice(lat, lon) {
     if (!S.moKey) return Promise.resolve(null);
-    var key = r3(lat) + "," + r3(lon), c = load("sj.mo", {}), today = new Date().toISOString().slice(0, 10);
+    var key = r3(lat) + "," + r3(lon), c = load("sj.mo2", { places: {} }), today = new Date().toISOString().slice(0, 10);
     if (c.day !== today) { c.day = today; c.count = 0; }
-    if (c.key === key && c.data && Date.now() - c.at < 45 * 60000) return Promise.resolve(c.data);
-    if (c.count >= 50) return Promise.resolve(c.key === key ? c.data || null : null);
-    var url = "https://data.hub.api.metoffice.gov.uk/sitespecific/v0/point/hourly?latitude=" + r3(lat) + "&longitude=" + r3(lon) + "&includeLocationName=true&excludeParameterMetadata=true";
+    var p = c.places[key] || {};
+    if (p.data && Date.now() - p.at < 45 * 60000) return Promise.resolve(p.data);
+    if (c.count >= 50) return Promise.resolve(p.data || null);
+    var url = "https://data.hub.api.metoffice.gov.uk/sitespecific/v0/point/hourly?" + ll(lat, lon) + "&includeLocationName=true&excludeParameterMetadata=true";
     var h = { apikey: S.moKey, Accept: "application/json" };
-    c.count = (c.count || 0) + 1; save("sj.mo", c);
-    var p = Native && Native.fetch ? nativeGet(url, h).then(function (r) {
+    c.count = (c.count || 0) + 1; saveMo(c);
+    var req = Native && Native.fetch ? nativeGet(url, h).then(function (r) {
       if (r.status !== 200) throw new Error("Met Office " + r.status);
       return JSON.parse(r.body);
     }) : getJSON(url, h);
-    return p.then(function (data) {
-      c.key = key; c.at = Date.now(); c.data = data; c.error = null; save("sj.mo", c);
+    return req.then(function (data) {
+      c = load("sj.mo2", c); c.places[key] = { at: Date.now(), data: data }; c.error = null; c.lastAt = Date.now(); saveMo(c);
       return data;
-    }).catch(function (e) { c.error = String(e.message || e); save("sj.mo", c); return c.key === key ? c.data || null : null; });
+    }).catch(function (e) { c = load("sj.mo2", c); c.error = friendly(e); saveMo(c); return p.data || null; });
+  }
+  function saveMo(c) {
+    var keys = Object.keys(c.places).sort(function (a, b) { return c.places[b].at - c.places[a].at; });
+    keys.slice(3).forEach(function (k) { delete c.places[k]; });
+    save("sj.mo2", c);
   }
 
   function placeName(lat, lon) {
@@ -166,87 +210,163 @@
     });
   }
 
-  // ---------- state ----------
-  var state = { where: null, result: null, raw: null, fetchedAt: 0, busy: false, error: null };
-
+  // ---------- places ----------
+  function near(a, b, km) { return a && b && distanceKm(a, b) < km; }
   function distanceKm(a, b) {
     var R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180, dLon = (b.lon - a.lon) * Math.PI / 180;
     var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
     return 2 * R * Math.asin(Math.sqrt(x));
   }
+  function keyOf(p) { return p.gps ? "gps" : r3(p.lat) + "," + r3(p.lon); }
+  function pages() {
+    var a = [];
+    if (S.useGps) a.push({ gps: true, key: "gps" });
+    S.saved.forEach(function (p) { a.push({ name: p.name, area: p.area, lat: p.lat, lon: p.lon, key: keyOf(p) }); });
+    return a;
+  }
+  function page() { var a = pages(); if (!a.length) return null; if (S.page >= a.length || S.page < 0) S.page = 0; return a[S.page]; }
+  // Last forecast for each place this session, and a small peek (temperature, picture) kept between sessions.
+  var mem = {};
+  function peek(key, R, where) {
+    var all = load("sj.peek", {}), ci = currentIndex(R.hours), H = R.hours[ci];
+    all[key] = { temp: H.temp, code: H.code, day: isDayAt(H.t, R.astro), hi: R.days[0].max, lo: R.days[0].min, at: Date.now(), name: where && where.name };
+    save("sj.peek", all);
+  }
+
+  // ---------- state ----------
+  var state = { where: null, result: null, raw: null, fetchedAt: 0, busy: false, error: null, key: null };
+  var token = 0;
 
   function build(raw) {
     var om = E.fromOpenMeteo(raw.om);
     var members = om.members.slice();
     if (raw.metno) members.push(E.fromMetNo(raw.metno, om.grid));
-    var place = null;
-    if (raw.mo) { var mo = E.fromMetOffice(raw.mo, om.grid); members.push(mo); place = mo.place; }
+    var placeMo = null;
+    if (raw.mo) { var mo = E.fromMetOffice(raw.mo, om.grid); members.push(mo); placeMo = mo.place; }
     tz = om.grid.tz;
     var res = E.consensus(om.grid, members);
-    res.moPlace = place;
+    res.moPlace = placeMo;
+    res.astro = raw.astro && raw.astro.daily ? raw.astro.daily : null;
+    res.uv = E.uvBlend(raw.astro, raw.cams);
+    res.nowcast = E.nowcast(raw.m15);
     return res;
   }
 
-  function refresh(force) {
-    if (state.busy) return;
-    state.busy = true; state.error = null;
-    $("refreshBtn").classList.add("spin");
-    var whereP = S.useGps || !S.place ? locate().then(function (p) {
-      if (p.error) {
-        if (S.place) return { lat: S.place.lat, lon: S.place.lon, name: S.place.name, gps: false, note: p.error };
-        var cached = load("sj.cache", null);
-        if (cached && cached.where) return Object.assign({}, cached.where, { note: p.error });
-        throw new Error(p.error + ". Tap the place name to choose a place.");
-      }
-      return { lat: p.lat, lon: p.lon, gps: true };
-    }) : Promise.resolve({ lat: S.place.lat, lon: S.place.lon, name: S.place.name, gps: false });
-
-    whereP.then(function (where) {
-      var cache = load("sj.cache", null);
-      var near = cache && cache.where && distanceKm(cache.where, where) < 3;
-      if (!force && near && Date.now() - cache.at < 20 * 60000) { state.where = Object.assign({}, cache.where, { note: where.note }); return cache; }
-      if (where.gps) placeName(where.lat, where.lon).then(function (n) { if (n && state.where && state.where.gps) { state.where.name = n; drawPlace(); var c = load("sj.cache", null); if (c) { c.where.name = n; save("sj.cache", c); } } });
-      state.where = where;
-      drawPlace();
-      return Promise.all([openMeteo(where.lat, where.lon), astro(where.lat, where.lon).catch(function () { return null; }), metno(where.lat, where.lon), metOffice(where.lat, where.lon)]).then(function (r) {
-        var raw = { om: r[0], astro: r[1], metno: r[2], mo: r[3] };
-        if (r[0] && r[0].error) throw new Error(r[0].reason || "Open-Meteo refused the request");
-        var keep = { at: Date.now(), where: where, raw: raw };
-        if (where.gps && cache && cache.where && cache.where.name && near) keep.where.name = keep.where.name || cache.where.name;
-        save("sj.cache", keep);
-        return keep;
-      });
-    }).then(function (c) {
-      state.raw = c.raw; state.fetchedAt = c.at; state.where = state.where || c.where;
-      if (!state.where.name && c.where.name) state.where.name = c.where.name;
-      state.result = build(c.raw);
-      render();
-    }).catch(function (e) {
-      state.error = String(e.message || e);
-      var cache = load("sj.cache", null);
-      if (!state.result && cache && cache.raw) { state.raw = cache.raw; state.fetchedAt = cache.at; state.where = cache.where; state.result = build(cache.raw); state.offline = true; }
-      render();
-    }).then(function () {
-      state.busy = false;
-      $("refreshBtn").classList.remove("spin");
+  function fetchAll(where) {
+    return Promise.all([openMeteo(where.lat, where.lon), astro(where.lat, where.lon).catch(function () { return null; }), metno(where.lat, where.lon), metOffice(where.lat, where.lon),
+      minutely(where.lat, where.lon).catch(function () { return null; }), cams(where.lat, where.lon).catch(function () { return null; })]).then(function (r) {
+      if (r[0] && r[0].error) throw new Error(r[0].reason || "Open-Meteo refused the request");
+      return { at: Date.now(), m15At: Date.now(), where: where, raw: { om: r[0], astro: r[1], metno: r[2], mo: r[3], m15: r[4], cams: r[5] } };
     });
   }
 
-  // ---------- drawing ----------
-  function drawPlace() {
-    var w = state.where;
-    $("placeIcon").innerHTML = w && w.gps ? I.UI.gps : I.UI.pin;
-    $("placeName").textContent = w ? (w.name || (state.result && state.result.moPlace) || (r3(w.lat) + ", " + r3(w.lon))) : "Choose a place";
+  function apply(c) {
+    state.raw = c.raw; state.fetchedAt = c.at; state.where = c.where; state.key = c.key;
+    state.result = build(c.raw);
   }
 
-  function isDayAt(t) {
-    var a = state.raw && state.raw.astro && state.raw.astro.daily;
+  /** Shows the page's forecast: straight away from memory if there is one, then fresh if it is old or asked for. */
+  function refresh(force) {
+    var pg = page(), my = ++token;
+    if (!pg) { state.result = null; state.where = null; state.error = null; state.busy = false; spin(false); render(); return; }
+    var mc = mem[pg.key];
+    if (mc && state.key !== pg.key) { try { apply(mc); state.error = null; render(); } catch (e) { mc = null; } }
+    if (!mc && state.key !== pg.key) { state.result = null; state.error = null; state.where = pg.gps ? null : pg; state.key = pg.key; render(); }
+    if (!force && mc && Date.now() - mc.at < 20 * 60000) { if (Date.now() - (mc.m15At || 0) > 10 * 60000) refreshNowcast(); return; }
+
+    state.busy = true; state.error = null; spin(true);
+    var whereP = pg.gps ? locate().then(function (p) {
+      var last = load("sj.cache", null);
+      if (p.error) {
+        if (last && last.key === "gps" && last.where) return Object.assign({}, last.where, { note: p.error });
+        if (mem.gps) return Object.assign({}, mem.gps.where, { note: p.error });
+        throw new Error(p.error + (S.saved.length ? ". Swipe to another place, or tap Places to add one." : ". Tap Places to choose a place."));
+      }
+      return { lat: p.lat, lon: p.lon, gps: true, name: last && last.key === "gps" && last.where && near(last.where, p, 3) ? last.where.name : null };
+    }) : Promise.resolve({ lat: pg.lat, lon: pg.lon, name: pg.name, area: pg.area, gps: false });
+
+    whereP.then(function (where) {
+      var old = mem[pg.key] || (function () { var l = load("sj.cache", null); return l && l.key === pg.key ? l : null; })();
+      if (!force && old && near(old.where, where, 3) && Date.now() - old.at < 20 * 60000) return Object.assign({}, old, { where: Object.assign({}, old.where, { note: where.note }) });
+      if (where.gps && !where.name) placeName(where.lat, where.lon).then(function (n) {
+        if (!n) return;
+        if (mem.gps) mem.gps.where.name = n;
+        var l = load("sj.cache", null); if (l && l.key === "gps") { l.where.name = n; save("sj.cache", l); }
+        if (state.key === "gps" && state.where) { state.where.name = n; drawPlace(); }
+      });
+      if (my === token && pg.gps) { state.where = where; drawPlace(); }
+      return fetchAll(where);
+    }).then(function (c) {
+      c.key = pg.key;
+      mem[pg.key] = c;
+      try { peek(pg.key, build(c.raw), c.where); } catch (e) { /* peek is only a nicety */ }
+      save("sj.cache", c);
+      if (my !== token) return; // the page changed while this one loaded
+      apply(c); state.offline = false;
+      render();
+    }).catch(function (e) {
+      if (my !== token) return;
+      state.error = friendly(e);
+      var l = load("sj.cache", null);
+      if (!state.result && l && l.raw && l.key === pg.key) { try { apply(l); state.offline = true; } catch (x) { state.result = null; } }
+      render();
+    }).then(function () {
+      if (my !== token) return;
+      state.busy = false; spin(false);
+    });
+  }
+  function spin(on) { $("refreshBtn").classList.toggle("spin", !!on); }
+
+  /** The rain card changes fastest: renew it on its own every 10 minutes while the app is open. */
+  function refreshNowcast() {
+    var c = state.key && mem[state.key]; if (!c || c.m15Busy) return;
+    c.m15Busy = true;
+    minutely(c.where.lat, c.where.lon).then(function (m15) {
+      c.raw.m15 = m15; c.m15At = Date.now();
+      if (state.key === c.key && state.result) { state.result.nowcast = E.nowcast(m15); renderNowcast(state.result); }
+    }).catch(function () { /* keep the last one */ }).then(function () { c.m15Busy = false; });
+  }
+
+  function goPage(i, dir) {
+    var n = pages().length; if (!n) return;
+    i = (i + n) % n;
+    if (i === S.page && state.key === (page() || {}).key) return;
+    S.page = i; saveSettings();
+    var hero = $("now");
+    if (dir) { hero.classList.remove("slide-l", "slide-r"); void hero.offsetWidth; hero.classList.add(dir > 0 ? "slide-l" : "slide-r"); }
+    refresh(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // ---------- sun and sky ----------
+  function isDayAt(t, a) {
+    a = a || (state.result && state.result.astro);
     if (a && a.sunrise && a.sunrise.length && t >= a.sunrise[0] - 86400 && t < a.sunset[a.sunset.length - 1] + 86400) {
       for (var i = 0; i < a.sunrise.length; i++) if (t >= a.sunrise[i] && t < a.sunset[i]) return true;
       return false;
     }
     var h = +hh(t);
     return h >= 7 && h < 18;
+  }
+  function phaseAt(t) {
+    var a = state.result && state.result.astro;
+    if (a && a.sunrise) for (var i = 0; i < a.sunrise.length; i++) {
+      if (t >= a.sunrise[i] - 40 * 60 && t < a.sunrise[i] + 50 * 60) return "dawn";
+      if (t >= a.sunset[i] - 60 * 60 && t < a.sunset[i] + 35 * 60) return "dusk";
+    }
+    return isDayAt(t) ? "day" : "night";
+  }
+  function sunEvents() {
+    var a = state.result && state.result.astro, out = [];
+    if (a && a.sunrise) a.sunrise.forEach(function (sr, i) { out.push({ t: sr, kind: "sunrise" }); out.push({ t: a.sunset[i], kind: "sunset" }); });
+    return out.sort(function (x, y) { return x.t - y.t; });
+  }
+  function setSky(H) {
+    var now = Date.now() / 1000;
+    var col = SKY.set({ code: H.code, phase: phaseAt(now), sunUp: isDayAt(now), wind: H.wind || 10 });
+    document.documentElement.style.setProperty("--tint", col.tint);
+    $("themeColor").setAttribute("content", col.top);
+    document.body.style.backgroundColor = col.bottom;
   }
 
   function currentIndex(hours) {
@@ -259,25 +379,49 @@
     return '<span class="conf conf-' + label.toLowerCase() + '"><span class="conf-dot" aria-hidden="true"></span>' + label + " confidence" + (score != null ? ' <span class="conf-num">' + score + "</span>" : "") + "</span>";
   }
 
-  function summary(hours, ci) {
-    var next = hours.slice(ci + 1, ci + 25), cur = hours[ci], out = [];
+  // ---------- words ----------
+  function summary(R, ci) {
+    var hours = R.hours, next = hours.slice(ci + 1, ci + 25), cur = hours[ci], out = [];
     if (!next.length) return "";
     if (cur.pop >= 50) {
       var dry = next.find(function (H) { return H.pop < 40; });
-      out.push(dry ? "Rain easing around " + hhmm(dry.t) + "." : "Wet for most of the next 24 hours.");
+      out.push(dry ? "Rain easing around " + when(dry.t) + "." : "Wet for most of the next 24 hours.");
     } else {
       var wet = next.find(function (H) { return H.pop >= 50; });
-      if (wet) out.push(I.words(wet.code) + " likely from " + hhmm(wet.t) + " (" + fP(wet.pop) + ").");
+      if (wet) out.push(I.words(wet.code) + " likely from " + when(wet.t) + " (" + fP(wet.pop) + ").");
       else {
         var mx = next.reduce(function (a, H) { return H.pop > a.pop ? H : a; }, next[0]);
-        out.push(mx.pop >= 25 ? "Mostly dry. Small chance of a shower around " + hhmm(mx.t) + " (" + fP(mx.pop) + ")." : "Dry for the next 24 hours.");
+        out.push(mx.pop >= 25 ? "Mostly dry. Small chance of a shower around " + when(mx.t) + " (" + fP(mx.pop) + ")." : "Dry for the next 24 hours.");
       }
     }
     var g = next.reduce(function (a, H) { return (H.gust || 0) > (a.gust || 0) ? H : a; }, next[0]);
-    if (g.gust >= 64) out.push("Gusts up to " + fW(g.gust) + " around " + hhmm(g.t) + ".");
+    if (g.gust >= 64) out.push("Gusts up to " + fW(g.gust) + " around " + when(g.t) + ".");
     var cold = next.reduce(function (a, H) { return H.temp < a.temp ? H : a; }, next[0]);
-    if (cold.temp <= 0.5) out.push("Frost likely, down to " + fT(cold.temp) + " around " + hhmm(cold.t) + ".");
+    if (cold.temp <= 0.5) out.push("Frost likely, down to " + fT(cold.temp) + " around " + when(cold.t) + ".");
+    var y = yesterday(R);
+    if (y && y.max != null && R.days[0]) {
+      var d = cT(R.days[0].max) - cT(y.max);
+      out.push(Math.abs(d) < 1.5 ? "Today's high is about the same as yesterday's." : "Today's high is " + Math.round(Math.abs(d)) + "° " + (d > 0 ? "warmer" : "colder") + " than yesterday's.");
+    }
     return out.join(" ");
+  }
+  function yesterday(R) {
+    var a = R.astro; if (!a || !a.time || !R.days.length) return null;
+    var today = R.days[0].date;
+    for (var i = 0; i < a.time.length; i++) {
+      var d = localDate(a.time[i] + 43200);
+      if (d < today && localDate(a.time[i] + 43200 + 86400) === today) return { max: a.temperature_2m_max ? a.temperature_2m_max[i] : null, min: a.temperature_2m_min ? a.temperature_2m_min[i] : null, code: a.weather_code ? a.weather_code[i] : null, pop: a.precipitation_probability_max ? a.precipitation_probability_max[i] : null };
+    }
+    return null;
+  }
+
+  // ---------- drawing ----------
+  function drawPlace() {
+    var w = state.where, pg = page();
+    $("placeIcon").innerHTML = pg && pg.gps ? I.UI.gps : I.UI.pin;
+    $("placeName").textContent = w ? (w.name || (state.result && state.result.moPlace) || (r3(w.lat) + ", " + r3(w.lon))) : pg ? (pg.gps ? (state.error ? "Your location" : "Finding you…") : pg.name) : "Add a place";
+    var n = pages().length;
+    $("placeDots").innerHTML = n > 1 ? pages().map(function (p, i) { return '<i class="' + (i === S.page ? "on" : "") + (p.gps ? " gps" : "") + '"></i>'; }).join("") : "";
   }
 
   function render() {
@@ -285,67 +429,156 @@
     var R = state.result;
     $("app").classList.toggle("empty", !R || !R.hours.length);
     if (!R || !R.hours.length) {
-      $("now").innerHTML = '<div class="hero-msg">' + esc(state.error || "No forecast yet.") + '</div><button class="btn" type="button" id="retry">Try again</button> <button class="btn ghost" type="button" id="choose">Choose a place</button>';
-      $("retry").addEventListener("click", function () { refresh(true); });
-      $("choose").addEventListener("click", showSettings);
+      var pg = page();
+      if (!SKY.scene()) setSky({ code: 2, wind: 10 });
+      $("now").innerHTML = '<div class="hero-msg">' + esc(state.error ? state.error + "." : (pg ? "Getting forecasts from every model…" : "Add a place, or turn on your location, to see the forecast.")) + "</div>" +
+        (state.error || !pg ? '<div class="hero-btns">' + (pg ? '<button class="btn glassy" type="button" id="retry">Try again</button> ' : "") + '<button class="btn glassy" type="button" id="choose">Places</button></div>' : "");
+      if ($("retry")) $("retry").addEventListener("click", function () { refresh(true); });
+      if ($("choose")) $("choose").addEventListener("click", showPlaces);
       return;
     }
     var hours = R.hours, ci = currentIndex(hours), H = hours[ci], Hn = hours[ci + 1] || H;
     var now = Date.now() / 1000, f = Math.min(1, Math.max(0, (now - H.t) / 3600));
     var temp = H.temp + (Hn.temp - H.temp) * f;
     var today = R.days[0], day = isDayAt(now);
-    var used = R.members.filter(function (m) { return m.ok; }).length;
+    // the next-2-hours models are the most up to date: if they say it is raining or snowing now, show that
+    var code = H.code, N0 = R.nowcast && R.nowcast.steps[0];
+    if (N0 && N0.chance >= 50 && N0.rate >= 0.2 && ["dry", "fog"].indexOf(E.group(code)) >= 0) {
+      code = N0.snow >= 0.5 ? (N0.rate < 0.5 ? 71 : N0.rate < 4 ? 73 : 75) : (N0.rate < 0.5 ? 61 : N0.rate < 4 ? 63 : 65);
+    }
+    setSky({ code: code, wind: H.wind });
     var age = Math.round((Date.now() - state.fetchedAt) / 60000);
-    var status = state.error ? '<div class="warn">' + esc(state.offline || age > 60 ? "Couldn't update: " + state.error + ". Showing the forecast from " + hhmm(state.fetchedAt / 1000) + "." : state.error) + "</div>" : "";
+    var status = state.error ? '<div class="warn">' + esc(state.offline || age > 60 ? state.error + ". Showing the forecast from " + hhmm(state.fetchedAt / 1000) + "." : state.error + ".") + "</div>" : "";
     if (state.where && state.where.note) status += '<div class="warn">' + esc(state.where.note) + ". Using " + esc(state.where.name || "the last place") + ".</div>";
 
     $("now").innerHTML = status +
-      '<div class="hero-main">' +
-        '<div class="hero-icon">' + I.icon(H.code, day, 88) + "</div>" +
-        '<div><div class="hero-temp">' + fT(temp) + '</div><div class="hero-words">' + esc(I.words(H.code, day)) + "</div></div>" +
-      "</div>" +
-      '<div class="hero-hilo">High ' + fT(today.max) + " · Low " + fT(today.min) + " · Feels like " + fT(H.feels) + "</div>" +
-      '<p class="hero-summary">' + esc(summary(hours, ci)) + "</p>" +
-      '<div class="hero-facts">' +
-        fact("Rain next hour", fP(Hn.pop)) +
-        fact("Wind", (H.wind != null ? I.UI.arrow(H.dir) + " " : "") + fW(H.wind) + " " + compass(H.dir)) +
-        fact("Gusts", fW(H.gust)) +
-        fact("Humidity", H.humidity == null ? "–" : Math.round(H.humidity) + "%") +
-      "</div>" +
-      '<div class="hero-foot">' + confBadge(H.confLabel) +
-        '<span class="sub">' + H.agree + " of " + H.n + " sources within 1° · updated " + hhmm(state.fetchedAt / 1000) + " · " + used + " sources</span></div>";
+      '<div class="hero-temp">' + fT(temp) + "</div>" +
+      '<div class="hero-words">' + esc(I.words(code, day)) + "</div>" +
+      '<div class="hero-hilo"><span>↑' + fT(today.max) + " / ↓" + fT(today.min) + "</span><span>Feels like " + fT(H.feels) + "</span></div>" +
+      '<div class="hero-foot">' + confBadge(H.confLabel) + '<span class="sub">' + H.agree + " of " + H.n + " sources agree within 1° · " + hhmm(state.fetchedAt / 1000) + "</span></div>";
 
-    // hourly strip
-    var strip = hours.slice(ci, ci + 49).map(function (x, k) {
-      var d = isDayAt(x.t);
-      return '<button class="hour" role="listitem" type="button" data-hour="' + x.i + '">' +
-        '<span class="h-time">' + (k === 0 ? "Now" : hh(x.t)) + "</span>" + I.icon(x.code, d, 34) +
-        '<span class="h-temp">' + fT(k === 0 ? temp : x.temp) + "</span>" +
-        '<span class="h-rain' + (x.pop >= 50 ? " wet" : "") + '">' + (x.pop >= 10 ? I.UI.drop + fP(x.pop) : "&nbsp;") + "</span>" +
-        '<span class="h-conf conf-' + x.confLabel.toLowerCase() + '" title="' + x.confLabel + ' confidence"></span></button>';
-    }).join("");
-    $("hourly").innerHTML = strip;
-
+    $("summary").textContent = summary(R, ci);
+    renderStrip(R, ci, temp);
+    renderNowcast(R);
+    renderDetails(R, H, Hn);
     drawCharts();
-
-    // daily list
-    var lo = Infinity, hi = -Infinity;
-    R.days.forEach(function (d) { lo = Math.min(lo, d.min); hi = Math.max(hi, d.max); });
-    $("daily").innerHTML = R.days.map(function (d, i) {
-      var left = (d.min - lo) / (hi - lo || 1) * 100, width = Math.max(4, (d.max - d.min) / (hi - lo || 1) * 100);
-      return '<button class="day" role="listitem" type="button" data-day="' + i + '">' +
-        '<span class="d-name">' + dayName(d.date, i) + "</span>" + I.icon(d.code, true, 32) +
-        '<span class="d-rain' + (d.pop >= 50 ? " wet" : "") + '">' + (d.pop >= 10 ? I.UI.drop + fP(d.pop) : "") + "</span>" +
-        '<span class="d-lo">' + fT(d.min) + '</span><span class="d-bar"><span style="left:' + left.toFixed(1) + "%;width:" + width.toFixed(1) + '%"></span></span><span class="d-hi">' + fT(d.max) + "</span>" +
-        '<span class="d-conf conf-' + d.confLabel.toLowerCase() + '" title="' + d.confLabel + ' confidence"></span></button>';
-    }).join("");
-
+    renderDaily(R);
+    renderUV(R);
     renderConfidence(R, H);
     renderSources(R, H);
     $("credits").innerHTML = credits();
   }
 
-  function fact(label, value) { return '<div class="fact"><span class="f-label">' + label + '</span><span class="f-val">' + value + "</span></div>"; }
+  // the hourly strip: swipe sideways for 7 days, with sunrise and sunset in their places
+  var CW = 58;
+  function renderStrip(R, ci, temp) {
+    var list = R.hours.slice(ci, ci + 169), now = Date.now() / 1000, ev = sunEvents(), cols = [];
+    list.forEach(function (x, k) {
+      cols.push({ kind: "hour", H: x, temp: k === 0 ? temp : x.temp, t: x.t, first: k === 0 });
+      var nx = list[k + 1]; if (!nx) return;
+      ev.forEach(function (e) {
+        if (e.t > Math.max(x.t, now) && e.t <= nx.t) cols.push({ kind: e.kind, t: e.t, temp: x.temp + (nx.temp - x.temp) * (e.t - x.t) / (nx.t - x.t) });
+      });
+    });
+    var lo = Infinity, hi = -Infinity;
+    cols.forEach(function (c) { lo = Math.min(lo, cT(c.temp)); hi = Math.max(hi, cT(c.temp)); });
+    if (hi - lo < 4) { var mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
+    var GH = 74, top = 24, bottom = 10, Wd = cols.length * CW;
+    var yOf = function (v) { return top + (1 - (cT(v) - lo) / (hi - lo)) * (GH - top - bottom); };
+    var pts = cols.map(function (c, k) { return [k * CW + CW / 2, yOf(c.temp)]; });
+    var path = pts.map(function (p, k) { return (k ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("");
+    var svg = '<svg class="strip-line" width="' + Wd + '" height="' + GH + '" viewBox="0 0 ' + Wd + " " + GH + '" aria-hidden="true">' +
+      '<path d="' + path + '" class="sl-line"/>' +
+      pts.map(function (p, k) {
+        var c = cols[k];
+        return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + (c.kind === "hour" ? 3 : 2.5) + '" class="sl-dot' + (c.kind !== "hour" ? " sun" : "") + '"/>' +
+          (c.kind === "hour" ? '<text x="' + p[0].toFixed(1) + '" y="' + (p[1] - 9).toFixed(1) + '" class="sl-val">' + fT(c.temp) + "</text>" : "");
+      }).join("") + "</svg>";
+    var html = cols.map(function (c) {
+      if (c.kind !== "hour") {
+        return '<div class="hour sunev" role="listitem"><span class="h-time">' + hhmm(c.t) + "</span>" + (c.kind === "sunrise" ? I.UI.sunrise : I.UI.sunset) +
+          '<span class="h-rain">' + (c.kind === "sunrise" ? "Sunrise" : "Sunset") + "</span></div>";
+      }
+      var x = c.H, d = isDayAt(x.t), midnight = !c.first && hh(x.t) === "00";
+      return '<button class="hour' + (midnight ? " newday" : "") + '" role="listitem" type="button" data-hour="' + x.i + '" aria-label="' + esc((c.first ? "Now" : dayShort(x.t) + " " + hhmm(x.t)) + ", " + fT(c.temp) + ", " + I.words(x.code, d) + ", rain " + fP(x.pop)) + '">' +
+        (midnight ? '<span class="h-day">' + wkday(x.t) + "</span>" : "") +
+        '<span class="h-time">' + (c.first ? "Now" : hh(x.t) + ":00") + "</span>" + I.icon(x.code, d, 32) +
+        '<span class="h-rain' + (x.pop >= 50 ? " wet" : x.pop < 15 ? " dim" : "") + '">' + I.UI.umbrella + fP(x.pop) + "</span></button>";
+    }).join("");
+    var strip = $("hourly"), keep = strip.dataset.key === state.key ? strip.scrollLeft : 0;
+    strip.innerHTML = '<div class="strip-inner" style="width:' + Wd + 'px"><div class="strip-cols">' + html + "</div>" + svg + "</div>";
+    strip.dataset.key = state.key; strip.scrollLeft = keep;
+  }
+
+  // the next two hours, minute by minute (drawn every 5 minutes from the 15-minute forecasts)
+  function renderNowcast(R) {
+    var N = R.nowcast, at = $("nowcast");
+    $("nowcastCard").hidden = !N;
+    if (!N) return;
+    var now = Date.now() / 1000, steps = N.steps;
+    // the rate at any moment: straight lines between the middles of the 15-minute steps
+    var mids = steps.map(function (s) { return { t: s.t - 450, rate: s.rate, chance: s.chance, snow: s.snow }; });
+    function at_(t) {
+      if (t <= mids[0].t) return mids[0];
+      for (var i = 1; i < mids.length; i++) if (t <= mids[i].t) {
+        var a = mids[i - 1], b = mids[i], f = (t - a.t) / (b.t - a.t);
+        return { rate: a.rate + (b.rate - a.rate) * f, chance: a.chance + (b.chance - a.chance) * f, snow: f < 0.5 ? a.snow : b.snow };
+      }
+      return mids[mids.length - 1];
+    }
+    var bars = [];
+    for (var m = 0; m < 120; m += 5) { var v = at_(now + (m + 2.5) * 60); bars.push({ m: m, rate: v.rate, chance: v.chance, snow: v.snow }); }
+    var likely = function (b) { return b.chance >= 50 && b.rate >= 0.2; }, possible = function (b) { return b.chance >= 25 && b.rate >= 0.1; };
+    var word = function (b) { return b.snow >= 0.5 ? (E.intensity(b.rate) === "heavy" ? "heavy snow" : E.intensity(b.rate) === "moderate" ? "snow" : "light snow") : E.intensity(b.rate) + " rain"; };
+    var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+    var at5 = function (m) { return hhmm(Math.round((now + m * 60) / 300) * 300); };
+    var head;
+    if (likely(bars[0])) {
+      var stop = bars.find(function (b) { return !possible(b); });
+      var peakB = bars.reduce(function (a, b) { return b.rate > a.rate ? b : a; }, bars[0]);
+      head = stop ? cap(word(bars[0])) + " now, stopping around " + at5(stop.m) + " (in about " + Math.max(5, stop.m) + " min)." : cap(word(peakB)) + " for at least the next 2 hours.";
+    } else {
+      var start = bars.find(likely);
+      if (start) {
+        var end = bars.slice(start.m / 5).find(function (b) { return !possible(b); });
+        var dur = end ? end.m - start.m : null;
+        head = cap(word(start)) + " starting around " + at5(start.m) + " (in about " + Math.max(5, start.m) + " min)" + (dur ? ", lasting about " + dur + " min." : ".");
+      } else {
+        var maybe = bars.find(possible);
+        head = maybe ? "Mostly dry. A small chance of a shower around " + at5(maybe.m) + "." : "No rain expected for the next 2 hours.";
+      }
+    }
+    // chart: rate on a stretched scale so drizzle still shows (light up to 0.5 mm/h, moderate to 4, heavy above)
+    var Wd = Math.max(260, Math.round(at.clientWidth || 320)), Hh = 86, top = 6, base = 66;
+    var yOf = function (r) { var s = r <= 0 ? 0 : r < 0.5 ? r / 0.5 / 3 : r < 4 ? 1 / 3 + (r - 0.5) / 3.5 / 3 : Math.min(1, 2 / 3 + (r - 4) / 12 / 3); return base - s * (base - top); };
+    var bw = Wd / bars.length;
+    var svg = '<svg viewBox="0 0 ' + Wd + " " + Hh + '" width="' + Wd + '" height="' + Hh + '" class="nc-svg" role="img" aria-label="' + esc(head) + '">' +
+      [[1 / 3, "Light"], [2 / 3, "Moderate"], [1, "Heavy"]].map(function (g) { var y = base - g[0] * (base - top); return '<line x1="0" x2="' + Wd + '" y1="' + y + '" y2="' + y + '" class="nc-grid"/><text x="' + (Wd - 2) + '" y="' + (y - 3) + '" class="nc-lab">' + g[1] + "</text>"; }).join("") +
+      bars.map(function (b, i) {
+        var y = yOf(b.rate), h = base - y;
+        if (b.rate < 0.02) return '<rect x="' + (i * bw + 1.5).toFixed(1) + '" y="' + (base - 2) + '" width="' + (bw - 3).toFixed(1) + '" height="2" rx="1" class="nc-dry"/>';
+        return '<rect x="' + (i * bw + 1.5).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (bw - 3).toFixed(1) + '" height="' + Math.max(2, h).toFixed(1) + '" rx="2" class="nc-bar ' + (b.snow >= 0.5 ? "snow" : E.intensity(b.rate)) + '" style="opacity:' + (0.35 + 0.65 * Math.min(1, b.chance / 100)).toFixed(2) + '"/>';
+      }).join("") +
+      [0, 30, 60, 90].map(function (m) { var x = m / 120 * Wd; return '<text x="' + (x + 1) + '" y="' + (Hh - 4) + '" class="nc-time">' + (m === 0 ? "Now" : at5(m)) + "</text>"; }).join("") +
+      '<text x="' + (Wd - 1) + '" y="' + (Hh - 4) + '" class="nc-time end">' + at5(120) + "</text></svg>";
+    at.innerHTML = '<p class="nc-head">' + esc(head) + "</p>" + svg;
+    $("nowcastSub").textContent = N.blend ? "Open-Meteo's blend: no high-detail model covers this place" : N.models.length + " high-detail models, every 15 minutes. Faint bars: only some of them show rain.";
+  }
+
+  function renderDetails(R, H, Hn) {
+    var a = R.astro, today = R.days[0].date, sr = null, ss = null, dl = null;
+    if (a && a.time) a.time.forEach(function (t, i) { if (localDate(t + 43200) === today) { sr = a.sunrise[i]; ss = a.sunset[i]; dl = a.daylight_duration ? a.daylight_duration[i] : null; } });
+    var tile = function (label, value, extra) { return '<div class="tile"><span class="t-label">' + label + '</span><span class="t-val">' + value + "</span>" + (extra ? '<span class="t-extra">' + extra + "</span>" : "") + "</div>"; };
+    $("details").innerHTML =
+      tile("Feels like", fT(H.feels)) +
+      tile("Humidity", H.humidity == null ? "–" : Math.round(H.humidity) + "%") +
+      tile("Wind", (H.wind != null ? I.UI.arrow(H.dir) + " " : "") + fW(H.wind), compass(H.dir) ? "from the " + compass(H.dir) : "") +
+      tile("Gusts", fW(H.gust)) +
+      tile("Rain next hour", fP(Hn.pop), Hn.precip >= 0.05 ? fR(Hn.precip) : "") +
+      tile("Cloud", H.cloud == null ? "–" : Math.round(H.cloud) + "%") +
+      tile("Sunrise", sr ? hhmm(sr) : "–") +
+      tile("Sunset", ss ? hhmm(ss) : "–", dl ? Math.floor(dl / 3600) + " h " + Math.round(dl % 3600 / 60) + " min of daylight" : "");
+  }
 
   function drawCharts() {
     var R = state.result; if (!R) return;
@@ -353,9 +586,94 @@
     var tipHtml = function (H) {
       return "<b>" + dayShort(H.t) + " " + hhmm(H.t) + "</b><br>" + fT(H.temp) + " (models " + fT(H.tempMin) + " to " + fT(H.tempMax) + ")<br>Rain " + fP(H.pop) + (H.precip >= 0.05 ? ", " + fR(H.precip) : "") + "<br>" + H.confLabel + " confidence";
     };
-    C.draw($("tempChart"), { hours: hours, kind: "temp", height: 190, conv: cT, fmtDay: dayShort, tip: tipHtml, nowT: Date.now() / 1000, label: "Temperature for the next 48 hours" });
-    C.draw($("rainChart"), { hours: hours, kind: "rain", height: 110, conv: cT, fmtDay: dayShort, tip: tipHtml, nowT: Date.now() / 1000, label: "Chance of rain for the next 48 hours" });
+    C.draw($("tempChart"), { hours: hours, kind: "temp", height: 180, conv: cT, fmtDay: dayShort, tip: tipHtml, nowT: Date.now() / 1000, label: "Temperature for the next 48 hours" });
+    C.draw($("rainChart"), { hours: hours, kind: "rain", height: 100, conv: cT, fmtDay: dayShort, tip: tipHtml, nowT: Date.now() / 1000, label: "Chance of rain for the next 48 hours" });
   }
+
+  function renderDaily(R) {
+    var y = yesterday(R), rows = "";
+    if (y && y.max != null) {
+      rows += '<div class="day past" role="listitem"><span class="d-name">Yesterday</span><span class="d-rain">' + (y.pop != null ? I.UI.umbrella + fP(y.pop) : "") + "</span>" +
+        I.icon(y.code, true, 30) + '<span class="d-gap"></span><span class="d-hi">' + fT(y.max) + '</span><span class="d-lo">' + fT(y.min) + '</span><span class="d-conf"></span></div>';
+    }
+    rows += R.days.map(function (d, i) {
+      return '<button class="day" role="listitem" type="button" data-day="' + i + '" aria-label="' + esc(dayName(d.date, i) + ": " + I.words(d.code, true) + ", night " + I.words(d.nightCode, false) + ", high " + fT(d.max) + ", low " + fT(d.min) + ", rain " + fP(d.pop)) + '">' +
+        '<span class="d-name">' + dayName(d.date, i) + "</span>" +
+        '<span class="d-rain' + (d.pop >= 50 ? " wet" : d.pop < 15 ? " dim" : "") + '">' + I.UI.umbrella + fP(d.pop) + "</span>" +
+        I.icon(d.code, true, 30) + (d.nightCode != null ? I.icon(d.nightCode, false, 30) : '<span class="d-gap"></span>') +
+        '<span class="d-hi">' + fT(d.max) + '</span><span class="d-lo">' + fT(d.min) + "</span>" +
+        '<span class="d-conf conf-' + d.confLabel.toLowerCase() + '" title="' + d.confLabel + ' confidence"></span></button>';
+    }).join("");
+    $("daily").innerHTML = rows;
+  }
+
+  // ---------- UV ----------
+  var SKIN = [
+    ["I", "Always burns, never tans", "#f6dccb"], ["II", "Usually burns, tans a little", "#ebc3a4"], ["III", "Sometimes burns, tans evenly", "#d4a07a"],
+    ["IV", "Rarely burns, tans easily", "#b07a52"], ["V", "Very rarely burns, brown skin", "#7e5336"], ["VI", "Never burns, dark brown or black skin", "#4a2f20"]];
+  var UVCOL = function (u) { var r = Math.round(u); return r <= 2 ? "#4cc46a" : r <= 5 ? "#f4d03f" : r <= 7 ? "#f39c3c" : r <= 10 ? "#e5533d" : "#a35ad8"; };
+  var uvDay = 0;
+  function renderUV(R) {
+    var U_ = R.uv || [];
+    $("uvCard").hidden = !U_.length;
+    if (!U_.length) return;
+    var now = Date.now() / 1000, days = {};
+    U_.forEach(function (x) { var d = localDate(x.t - 1800); (days[d] = days[d] || []).push(x); }); // UV is the mean of the hour before
+    var dates = Object.keys(days).sort().filter(function (d) { return d >= R.days[0].date; });
+    var curr = U_.reduce(function (a, x) { return Math.abs(x.t - 1800 - now) < Math.abs(a.t - 1800 - now) ? x : a; }, U_[0]);
+    var uvNow = isDayAt(now) ? curr.uv || 0 : 0;
+    var showDate = dates[Math.min(uvDay, dates.length - 1)] || dates[0];
+    var list = (days[showDate] || []).filter(function (x) { return x.uv != null; });
+    var peak = list.reduce(function (a, x) { return x.uv > a.uv ? x : a; }, list[0] || { uv: 0, t: now });
+    var strong = list.filter(function (x) { return x.uv >= 2.5; }), vitD = list.filter(function (x) { return x.uv >= 3; });
+    var span = function (a) { return hhmm(a[0].t - 3600) + " to " + hhmm(a[a.length - 1].t); };
+    var lvl = E.uvLevel(uvNow);
+    // gauge: three quarters of a circle, coloured by the WHO bands, with today's value marked
+    var ang = function (u) { return (-225 + Math.min(11, u) / 11 * 270) * Math.PI / 180; };
+    var arc = function (u0, u1, col) {
+      var r = 44, a0 = ang(u0), a1 = ang(u1), x0 = 54 + r * Math.cos(a0), y0 = 54 + r * Math.sin(a0), x1 = 54 + r * Math.cos(a1), y1 = 54 + r * Math.sin(a1);
+      return '<path d="M' + x0.toFixed(1) + " " + y0.toFixed(1) + "A" + r + " " + r + " 0 " + (a1 - a0 > Math.PI ? 1 : 0) + " 1 " + x1.toFixed(1) + " " + y1.toFixed(1) + '" stroke="' + col + '" class="uv-arc"/>';
+    };
+    var mk = ang(uvNow), gauge = '<svg viewBox="0 0 108 100" class="uv-gauge" aria-hidden="true">' + arc(0, 2.5, "#4cc46a") + arc(2.6, 5.5, "#f4d03f") + arc(5.6, 7.5, "#f39c3c") + arc(7.6, 10.5, "#e5533d") + arc(10.6, 11, "#a35ad8") +
+      '<circle cx="' + (54 + 44 * Math.cos(mk)).toFixed(1) + '" cy="' + (54 + 44 * Math.sin(mk)).toFixed(1) + '" r="6" class="uv-mark"/>' +
+      '<text x="54" y="58" class="uv-num">' + uvTxt(uvNow) + '</text><text x="54" y="76" class="uv-lvl">' + lvl + "</text></svg>";
+    var skin = S.skin || 2, burn = E.burnMinutes(uvNow, skin), peakBurn = E.burnMinutes(peak.uv, skin);
+    var dayWord = showDate === R.days[0].date ? "today" : dayName(showDate, R.days.findIndex(function (d) { return d.date === showDate; })).toLowerCase();
+    var facts =
+      '<div class="uv-line"><b>Peak ' + uvTxt(peak.uv) + " (" + E.uvLevel(peak.uv).toLowerCase() + ")</b> around " + hhmm(peak.t - 1800) + " " + esc(dayWord) + ".</div>" +
+      '<div class="uv-line">' + (strong.length ? "Protect your skin from " + span(strong) + ": shade, a hat and SPF 30+." : "No sun protection needed " + esc(dayWord) + " (UV stays low).") + "</div>" +
+      '<div class="uv-line">Burn time, skin type ' + SKIN[skin - 1][0] + ": " + (showDate === R.days[0].date ? (burn ? "<b>about " + roundMin(burn) + "</b> right now" : "<b>no risk</b> right now") + (peakBurn && peak.t > now ? ", about " + roundMin(peakBurn) + " at the peak" : "") : peakBurn ? "about " + roundMin(peakBurn) + " at the peak" : "no risk") + ".</div>";
+    var vit = vitD.length ? "UV is strong enough to make vitamin D from about " + span(vitD) + ". A few minutes with forearms bare, well under your burn time, is enough."
+      : "UV is too weak to make vitamin D " + esc(dayWord) + " (it needs about 3 or more)." + (isWinterUK(showDate) ? " That's normal in the UK from October to March: the NHS suggests a 10 microgram vitamin D supplement then." : "");
+    // the day's hourly UV as small bars
+    var dayList = (days[showDate] || []).filter(function (x) { var h = +hh(x.t - 1800); return h >= 6 && h <= 20; });
+    var maxU = Math.max(3, dayList.reduce(function (a, x) { return Math.max(a, x.uv || 0, x.clear || 0); }, 0));
+    var UW = Math.max(260, Math.round($("uv").clientWidth || 300)), bw = UW / Math.max(1, dayList.length);
+    var bars = '<svg viewBox="0 0 ' + UW + ' 74" width="' + UW + '" height="74" class="uv-bars" aria-hidden="true">' + dayList.map(function (x, i) {
+      var hc = (x.clear || 0) / maxU * 50, hu = (x.uv || 0) / maxU * 50, X = i * bw;
+      return '<rect x="' + (X + 2).toFixed(1) + '" y="' + (56 - hc).toFixed(1) + '" width="' + (bw - 4).toFixed(1) + '" height="' + Math.max(0, hc).toFixed(1) + '" class="uv-clear" rx="2"/>' +
+        '<rect x="' + (X + 2).toFixed(1) + '" y="' + (56 - hu).toFixed(1) + '" width="' + (bw - 4).toFixed(1) + '" height="' + Math.max(1.5, hu).toFixed(1) + '" fill="' + UVCOL(x.uv || 0) + '" rx="2"/>' +
+        (i % 3 === 0 ? '<text x="' + (X + bw / 2).toFixed(1) + '" y="70" class="uv-t">' + hh(x.t - 1800) + "</text>" : "") +
+        (x === peak ? '<text x="' + (X + bw / 2).toFixed(1) + '" y="' + (52 - hu).toFixed(1) + '" class="uv-pk">' + uvTxt(x.uv) + "</text>" : "");
+    }).join("") + "</svg>";
+    var tabs = dates.slice(0, 4).map(function (d, i) {
+      var mx = (days[d] || []).reduce(function (a, x) { return Math.max(a, x.uv || 0); }, 0);
+      return '<button type="button" class="uv-tab' + (d === showDate ? " on" : "") + '" data-uvday="' + i + '"><span>' + (i === 0 ? "Today" : i === 1 ? "Tomorrow" : wkday(dateOf(d))) + '</span><b style="color:' + UVCOL(mx) + '">' + uvTxt(mx) + "</b></button>";
+    }).join("");
+    var skins = SKIN.map(function (s, i) { return '<button type="button" class="skin' + (skin === i + 1 ? " on" : "") + '" data-skin="' + (i + 1) + '" aria-label="Skin type ' + s[0] + ": " + s[1] + '"><i style="background:' + s[2] + '"></i>' + s[0] + "</button>"; }).join("");
+    $("uv").innerHTML = '<div class="uv-top">' + gauge + '<div class="uv-facts">' + facts + "</div></div>" +
+      '<div class="uv-tabs">' + tabs + "</div>" + bars + '<p class="note small">Coloured: forecast UV with cloud. Pale: UV if the sky were clear.</p>' +
+      '<div class="uv-skin"><span class="sub">Your skin type</span><div class="skins">' + skins + '</div><span class="sub">' + esc(SKIN[skin - 1][1]) + "</span></div>" +
+      '<p class="note">' + vit + "</p>";
+    $("uvSub").textContent = "Met Office and Copernicus CAMS, averaged";
+  }
+  function uvTxt(u) { return u == null ? "–" : u < 2.95 ? (Math.round(u * 10) / 10).toFixed(1).replace(/\.0$/, "") : String(Math.round(u)); }
+  function roundMin(m) {
+    if (m >= 120) return Math.round(m / 60) + " hours";
+    if (m >= 60) { var r = Math.round((m - 60) / 5) * 5; return "1 hour" + (r ? " " + r + " min" : ""); }
+    return Math.max(5, Math.round(m / 5) * 5) + " min";
+  }
+  function isWinterUK(date) { var mo = +date.slice(5, 7); return mo >= 10 || mo <= 3; }
 
   function partWords(n, kind) {
     if (kind === "temp") return n >= 75 ? "Models agree closely on temperature" : n >= 50 ? "Models differ by a degree or two on temperature" : "Models disagree on temperature by several degrees";
@@ -370,23 +688,22 @@
       var o = x[1];
       return '<div class="conf-row"><div class="conf-row-head"><b>' + x[0] + "</b>" + confBadge(o.confLabel, o.conf) + "</div>" +
         '<div class="conf-parts">' +
-        '<div>' + bar(o.confParts.temp) + "<span>" + partWords(o.confParts.temp, "temp") + "</span></div>" +
-        '<div>' + bar(o.confParts.rain) + "<span>" + partWords(o.confParts.rain, "rain") + "</span></div>" +
-        '<div>' + bar(o.confParts.wind) + "<span>" + partWords(o.confParts.wind, "wind") + "</span></div>" +
+        "<div>" + bar(o.confParts.temp) + "<span>" + partWords(o.confParts.temp, "temp") + "</span></div>" +
+        "<div>" + bar(o.confParts.rain) + "<span>" + partWords(o.confParts.rain, "rain") + "</span></div>" +
+        "<div>" + bar(o.confParts.wind) + "<span>" + partWords(o.confParts.wind, "wind") + "</span></div>" +
         "</div></div>";
     }).join("");
     var drop = Object.keys(H.dropped);
     var dropText = drop.length ? "Left out right now as too far from the rest: " + drop.map(function (id) { return esc(M.byId[id].name); }).join(", ") + "." : "No source is far enough from the rest to be left out right now.";
-    var trend = R.days.map(function (d) { return d.conf; });
-    var fall = trend.findIndex(function (c) { return c < 45; });
+    var fall = R.days.findIndex(function (d) { return d.conf < 45; });
     $("confidence").innerHTML = rows + '<p class="note">' + dropText + "</p>" +
       '<p class="note">' + (fall > 0 ? "Confidence drops to low from " + dayName(R.days[fall].date, fall) + ": treat the forecast after that as a rough guide." : "No day in the forecast falls to low confidence.") + "</p>";
   }
 
   function renderSources(R, H) {
-    var now = Date.now() / 1000;
-    var members = {};
+    var now = Date.now() / 1000, members = {};
     R.members.forEach(function (m) { members[m.meta.id] = m; });
+    var mo = load("sj.mo2", { places: {} });
     var rows = M.all.map(function (meta) {
       var m = members[meta.id], status, cls, val = "", until = "";
       if (m && m.ok) {
@@ -400,7 +717,7 @@
         if (last && last > now) until = "to " + dayShort(last);
       } else if (meta.needsKey && !S.moKey) { status = "Add a free key in Settings"; cls = "off"; }
       else if (meta.native && !Native) { status = "Android app only"; cls = "off"; }
-      else if (meta.id === "metoffice_datahub") { var mo = load("sj.mo", {}); status = mo.error ? "Not answering: " + mo.error : "Not answering"; cls = "off"; }
+      else if (meta.id === "metoffice_datahub") { status = mo.error ? "Not answering: " + mo.error : "Not answering"; cls = "off"; }
       else if (meta.regional) { status = "Doesn't cover this area"; cls = "off"; }
       else { status = "No data at the moment"; cls = "off"; }
       return { meta: meta, status: status, cls: cls, val: val, until: until, order: cls === "off" ? 2 : cls === "out" ? 1 : 0 };
@@ -416,7 +733,8 @@
   }
 
   function credits() {
-    return 'Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0), from ECMWF, the Met Office, DWD, Météo-France, KNMI, DMI, NOAA, Environment Canada, JMA, CMA and others.' +
+    return 'Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0), from ECMWF, the Met Office, DWD, Météo-France, KNMI, DMI, NOAA, Environment Canada, JMA, CMA and others. ' +
+      "UV also from the Copernicus Atmosphere Monitoring Service (CAMS)." +
       (Native ? ' Post-processed forecast from <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway</a> (CC BY 4.0).' : "") +
       (S.moKey ? " Contains Met Office data." : "") +
       ' Place names: <a href="https://www.bigdatacloud.com/" target="_blank" rel="noopener">BigDataCloud</a> and <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>.';
@@ -446,9 +764,9 @@
     var R = state.result, d = R.days[i];
     var rows = Object.keys(d.values).map(function (id) { var v = d.values[id]; return { name: M.byId[id].name, max: v.max, min: v.min, sum: v.sum, outMax: v.outMax, outMin: v.outMin, outSum: v.outSum, w: M.byId[id].weight }; })
       .sort(function (a, b) { return b.w - a.w; });
-    var html = '<div class="sheet-summary">' + I.icon(d.code, true, 56) + "<div><b>" + esc(I.words(d.code, true)) + "</b><br>High " + fT(d.max) + " · Low " + fT(d.min) +
+    var html = '<div class="sheet-summary">' + I.icon(d.code, true, 56) + "<div><b>" + esc(I.words(d.code, true)) + "</b>" + (d.nightCode != null ? ", then " + esc(I.words(d.nightCode, false).toLowerCase()) + " overnight" : "") + "<br>High " + fT(d.max) + " · Low " + fT(d.min) +
       "<br>Rain " + fP(d.pop) + (d.precip != null ? ", about " + fR(d.precip) : "") + (d.gust != null ? "<br>Gusts up to " + fW(d.gust) : "") + "</div></div>" +
-      '<p>' + confBadge(d.confLabel, d.conf) + "</p>" +
+      "<p>" + confBadge(d.confLabel, d.conf) + "</p>" +
       (d.partial ? '<p class="note">Rain, wind and the picture for today cover the rest of the day only.</p>' : "") + '<p class="note">Highs from the models kept run from ' + fT(d.maxRange[0]) + " to " + fT(d.maxRange[1]) + ", lows from " + fT(d.minRange[0]) + " to " + fT(d.minRange[1]) + ". " + d.n + " sources cover this whole day.</p>" +
       modelTable(rows, [{ h: "High", k: "max", out: "outMax", f: fT }, { h: "Low", k: "min", out: "outMin", f: fT }, { h: "Rain", k: "sum", out: "outSum", f: fR }]);
     openSheet(dayLong(d.date), html);
@@ -475,10 +793,10 @@
       "Sources from the same family share their vote, so the family doesn't outvote the rest.</p>";
     if (m && m.ok) {
       var days = R.days.filter(function (d) { return d.values[id]; });
-      if (days.length) html += modelTable(days.map(function (d, i) { var v = d.values[id]; return { name: dayName(d.date, R.days.indexOf(d)), max: v.max, min: v.min, sum: v.sum, outMax: v.outMax, outMin: v.outMin, outSum: v.outSum }; }),
+      if (days.length) html += modelTable(days.map(function (d) { var v = d.values[id]; return { name: dayName(d.date, R.days.indexOf(d)), max: v.max, min: v.min, sum: v.sum, outMax: v.outMax, outMin: v.outMin, outSum: v.outSum }; }),
         [{ h: "High", k: "max", out: "outMax", f: fT }, { h: "Low", k: "min", out: "outMin", f: fT }, { h: "Rain", k: "sum", out: "outSum", f: fR }]).replace("<th>Source</th>", "<th>Day</th>");
     } else if (id === "metoffice_datahub") {
-      html += '<p>Add a free Met Office Weather DataHub key in Settings to include the Met Office\'s own site forecast. It is post-processed (blended and corrected) and is one of the best sources for the UK.</p>';
+      html += "<p>Add a free Met Office Weather DataHub key in Settings to include the Met Office's own site forecast. It is post-processed (blended and corrected) and is one of the best sources for the UK.</p>";
     } else if (meta.native && !Native) {
       html += "<p>MET Norway asks apps to identify themselves, which a web page can't do, so this source is used in the Android app only.</p>";
     } else {
@@ -487,37 +805,22 @@
     openSheet(meta.name, html);
   }
 
-  function showSettings() {
-    function seg(name, opts) {
-      return '<div class="seg" role="radiogroup">' + opts.map(function (o) {
-        return '<label><input type="radio" name="' + name + '" value="' + o[0] + '"' + (S[name] === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>";
-      }).join("") + "</div>";
-    }
-    var saved = S.saved.map(function (p, i) {
-      return '<div class="saved"><button type="button" class="link" data-pick="' + i + '">' + esc(p.name) + '</button><button type="button" class="link sm" data-unsave="' + i + '">Remove</button></div>';
-    }).join("");
-    var mo = load("sj.mo", {});
-    var html =
-      '<h3>Place</h3>' +
-      '<label class="switch"><input type="checkbox" id="gpsToggle"' + (S.useGps ? " checked" : "") + '><span>Use my location (GPS)</span></label>' +
-      '<div class="search"><input type="search" id="placeQ" placeholder="Search for a town or postcode area" autocomplete="off"><div id="placeResults"></div></div>' +
-      (saved ? '<div class="saved-list"><div class="sub">Saved places</div>' + saved + "</div>" : "") +
-      (state.where && !S.saved.some(function (p) { return distanceKm(p, state.where) < 1; }) ? '<button type="button" class="btn ghost" id="saveHere">Save this place</button>' : "") +
-      "<h3>Units</h3>" +
-      '<div class="unit-row"><span>Temperature</span>' + seg("temp", [["C", "°C"], ["F", "°F"]]) + "</div>" +
-      '<div class="unit-row"><span>Wind</span>' + seg("wind", [["mph", "mph"], ["kmh", "km/h"], ["ms", "m/s"], ["kn", "knots"]]) + "</div>" +
-      '<div class="unit-row"><span>Rain</span>' + seg("rain", [["mm", "mm"], ["in", "in"]]) + "</div>" +
-      "<h3>Met Office site forecast (optional)</h3>" +
-      '<p class="note">Get a free key: sign up at datahub.metoffice.gov.uk, subscribe to the free "Site Specific - Global Spot" plan, then copy the API key here. It stays on this device. The app calls it at most once every 45 minutes.</p>' +
-      '<input type="password" id="moKey" placeholder="Paste your API key" autocomplete="off" value="' + esc(S.moKey) + '">' +
-      (S.moKey ? '<p class="note">' + (mo.error ? "Last try failed: " + esc(mo.error) : mo.at ? "Last answered at " + hhmm(mo.at / 1000) + "." : "Not tried yet.") + " Calls today: " + (mo.count || 0) + " of 50.</p>" : "") +
-      '<button type="button" class="btn" id="saveSettings">Save</button>' +
-      "<h3>App updates</h3>" + '<div id="updates"></div>' +
-      "<h3>About</h3>" +
-      '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. " +
-      "Confidence comes from how closely the sources agree. Your location only goes to the weather services and to BigDataCloud for the place name.</p>";
-    openSheet("Settings", html, function () {
-      updatePanel();
+  // ---------- places ----------
+  function showPlaces() {
+    var pk = load("sj.peek", {});
+    var row = function (p, i) {
+      var k = keyOf(p), v = pk[k], nm = p.gps ? (state.key === "gps" && state.where && state.where.name ? state.where.name : v && v.name ? v.name : "Where you are") : p.name;
+      return '<div class="prow' + (i === S.page ? " on" : "") + '"><button type="button" class="pgo" data-go="' + i + '">' +
+        '<span class="p-ic">' + (p.gps ? I.UI.gps : I.UI.pin) + "</span>" +
+        '<span class="p-name"><b>' + esc(nm) + "</b><span class=\"sub\">" + esc(p.gps ? "Your location" + (v && v.name ? "" : "") : p.area || "") + "</span></span>" +
+        (v ? '<span class="p-wx">' + I.icon(v.code, v.day, 30) + "<b>" + fT(v.temp) + '</b><span class="sub">' + fT(v.hi) + " / " + fT(v.lo) + "</span></span>" : "") + "</button>" +
+        (p.gps ? "" : '<button type="button" class="link sm" data-del="' + (S.useGps ? i - 1 : i) + '" aria-label="Remove ' + esc(p.name) + '">Remove</button>') + "</div>";
+    };
+    var html = '<div class="search"><input type="search" id="placeQ" placeholder="Search for a town or city" autocomplete="off"><div id="placeResults"></div></div>' +
+      '<div class="plist">' + (pages().map(row).join("") || '<p class="note">No places yet. Search above, or turn on your location.</p>') + "</div>" +
+      '<label class="switch"><input type="checkbox" id="gpsToggle"' + (S.useGps ? " checked" : "") + "><span>Show where I am as the first place (GPS)</span></label>" +
+      '<p class="note">Swipe left or right on the big temperature to move between places.</p>';
+    openSheet("Places", html, function () {
       var q = $("placeQ"), timer;
       q.addEventListener("input", function () {
         clearTimeout(timer);
@@ -526,24 +829,73 @@
         timer = setTimeout(function () {
           searchPlaces(v).then(function (list) {
             $("placeResults").innerHTML = list.length ? list.map(function (p, i) {
-              return '<button type="button" class="result" data-res="' + i + '"><b>' + esc(p.name) + "</b> <span class=\"sub\">" + esc(p.area) + "</span></button>";
+              return '<button type="button" class="result" data-res="' + i + '"><b>' + esc(p.name) + '</b> <span class="sub">' + esc(p.area) + "</span></button>";
             }).join("") : '<div class="sub">No places found.</div>';
             Array.prototype.forEach.call($("placeResults").querySelectorAll("[data-res]"), function (b) {
-              b.addEventListener("click", function () { var p = list[+b.dataset.res]; choosePlace({ name: p.name, lat: p.lat, lon: p.lon }); });
+              b.addEventListener("click", function () { addPlace(list[+b.dataset.res]); });
             });
-          }).catch(function () { $("placeResults").innerHTML = '<div class="sub">Search failed. Check the connection.</div>'; });
+          }).catch(function () { $("placeResults").innerHTML = '<div class="sub">Couldn\'t search just now. Check your internet connection.</div>'; });
         }, 350);
       });
-      $("gpsToggle").addEventListener("change", function (e) { S.useGps = e.target.checked; saveSettings(); closeSheet(); refresh(true); });
-      Array.prototype.forEach.call(document.querySelectorAll("[data-pick]"), function (b) { b.addEventListener("click", function () { choosePlace(S.saved[+b.dataset.pick]); }); });
-      Array.prototype.forEach.call(document.querySelectorAll("[data-unsave]"), function (b) { b.addEventListener("click", function () { S.saved.splice(+b.dataset.unsave, 1); saveSettings(); showSettings(); }); });
-      var sh = $("saveHere");
-      if (sh) sh.addEventListener("click", function () { var w = state.where; S.saved.push({ name: w.name || (r3(w.lat) + ", " + r3(w.lon)), lat: w.lat, lon: w.lon }); saveSettings(); showSettings(); });
+      $("gpsToggle").addEventListener("change", function (e) {
+        var k = page() && page().key;
+        S.useGps = e.target.checked;
+        S.page = Math.max(0, pages().findIndex(function (p) { return p.key === k; }));
+        if (S.useGps && !k) S.page = 0;
+        saveSettings(); state.key = null; showPlaces(); refresh(false);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (b) { b.addEventListener("click", function () { closeSheet(); goPage(+b.dataset.go); }); });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-del]"), function (b) {
+        b.addEventListener("click", function () {
+          var cur = page() && page().key;
+          var gone = S.saved.splice(+b.dataset.del, 1)[0];
+          if (gone) delete mem[keyOf(gone)];
+          var idx = pages().findIndex(function (p) { return p.key === cur; });
+          S.page = idx >= 0 ? idx : 0; saveSettings();
+          if (idx < 0) { state.key = null; refresh(false); }
+          drawPlace(); showPlaces();
+        });
+      });
+    });
+  }
+  function addPlace(p) {
+    var np = { name: p.name, area: p.area || "", lat: p.lat, lon: p.lon };
+    var idx = S.saved.findIndex(function (x) { return near(x, np, 1); });
+    if (idx < 0) { S.saved.push(np); idx = S.saved.length - 1; }
+    S.page = idx + (S.useGps ? 1 : 0); saveSettings();
+    closeSheet(); state.key = null; refresh(false);
+  }
+
+  function showSettings() {
+    function seg(name, opts) {
+      return '<div class="seg" role="radiogroup">' + opts.map(function (o) {
+        return '<label><input type="radio" name="' + name + '" value="' + o[0] + '"' + (S[name] === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>";
+      }).join("") + "</div>";
+    }
+    var mo = load("sj.mo2", { places: {} });
+    var html =
+      '<button type="button" class="btn ghost" id="openPlaces">Places (' + pages().length + ")</button>" +
+      "<h3>Units</h3>" +
+      '<div class="unit-row"><span>Temperature</span>' + seg("temp", [["C", "°C"], ["F", "°F"]]) + "</div>" +
+      '<div class="unit-row"><span>Wind</span>' + seg("wind", [["mph", "mph"], ["kmh", "km/h"], ["ms", "m/s"], ["kn", "knots"]]) + "</div>" +
+      '<div class="unit-row"><span>Rain</span>' + seg("rain", [["mm", "mm"], ["in", "in"]]) + "</div>" +
+      "<h3>Met Office site forecast (optional)</h3>" +
+      '<p class="note">Get a free key: sign up at datahub.metoffice.gov.uk, subscribe to the free "Site Specific - Global Spot" plan, then copy the API key here. It stays on this device. The app calls it at most once every 45 minutes for each place.</p>' +
+      '<input type="password" id="moKey" placeholder="Paste your API key" autocomplete="off" value="' + esc(S.moKey) + '">' +
+      (S.moKey ? '<p class="note">' + (mo.error ? "Last try failed: " + esc(mo.error) : mo.lastAt ? "Last answered at " + hhmm(mo.lastAt / 1000) + "." : "Not tried yet.") + " Calls today: " + (mo.day === new Date().toISOString().slice(0, 10) ? mo.count || 0 : 0) + " of 50.</p>" : "") +
+      '<button type="button" class="btn" id="saveSettings">Save</button>' +
+      "<h3>App updates</h3>" + '<div id="updates"></div>' +
+      "<h3>About</h3>" +
+      '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. " +
+      "Confidence comes from how closely the sources agree. The next-2-hours rain uses the five high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name.</p>";
+    openSheet("Settings", html, function () {
+      updatePanel();
+      $("openPlaces").addEventListener("click", showPlaces);
       $("saveSettings").addEventListener("click", function () {
         ["temp", "wind", "rain"].forEach(function (k) { var c = document.querySelector('input[name="' + k + '"]:checked'); if (c) S[k] = c.value; });
         var key = $("moKey").value.trim(), changed = key !== S.moKey;
         S.moKey = key; saveSettings(); closeSheet();
-        if (changed) { save("sj.mo", {}); refresh(true); } else render();
+        if (changed) { save("sj.mo2", { places: {} }); mem = {}; state.key = null; refresh(true); } else render();
       });
     });
   }
@@ -554,7 +906,7 @@
     var u = U.state, v = U.info();
     var html = '<p class="note">' + (v.name ? "This is version " + esc(v.name) + "." : "Updates arrive in the Android app.") + "</p>";
     if (u.progress) html += '<p><b>Updating…</b></p><progress max="' + u.progress.total + '" value="' + u.progress.done + '"></progress>';
-    else if (u.newer) html += "<p><b>Version " + esc(u.newer.name) + " is ready.</b></p><p class=\"note\">" + esc(u.newer.notes || "") + '</p><button type="button" class="btn" data-upd="install">Update</button>';
+    else if (u.newer) html += "<p><b>Version " + esc(u.newer.name) + ' is ready.</b></p><p class="note">' + esc(u.newer.notes || "") + '</p><button type="button" class="btn" data-upd="install">Update</button>';
     else html += '<button type="button" class="btn ghost" data-upd="check"' + (u.checking ? " disabled" : "") + ">" + (u.checking ? "Checking…" : "Check for updates") + "</button>";
     if (u.message) html += '<p class="note">' + esc(u.message) + "</p>";
     if (v.canRevert && !u.progress) html += ' <button type="button" class="btn ghost" data-upd="revert">Go back to the version before</button>';
@@ -564,7 +916,7 @@
     var u = U.state, at = $("updateBanner");
     $("settingsBtn").classList.toggle("dot", !!u.newer);
     if (!at) return;
-    at.innerHTML = u.newer || u.progress ? '<section class="card update"><b>' + (u.progress ? "Updating…" : "Version " + esc(u.newer.name) + " is ready") + "</b>" +
+    at.innerHTML = u.newer || u.progress ? '<section class="card glass update"><b>' + (u.progress ? "Updating…" : "Version " + esc(u.newer.name) + " is ready") + "</b>" +
       (u.progress ? '<progress max="' + u.progress.total + '" value="' + u.progress.done + '"></progress>'
         : '<p class="note">' + esc(u.newer.notes || "") + "</p>" + (u.message ? '<p class="note">' + esc(u.message) + "</p>" : "") + '<button type="button" class="btn" data-upd="install">Update</button>') + "</section>" : "";
   }
@@ -575,37 +927,67 @@
     if (a === "check") U.check(true); else if (a === "install") U.install(); else if (a === "revert") U.revert();
   });
 
-  function choosePlace(p) {
-    S.place = { name: p.name, lat: p.lat, lon: p.lon };
-    S.useGps = false; saveSettings(); closeSheet();
-    state.where = { lat: p.lat, lon: p.lon, name: p.name, gps: false };
-    drawPlace();
-    refresh(true);
-  }
-
   // ---------- events ----------
   $("refreshBtn").innerHTML = I.UI.refresh;
   $("settingsBtn").innerHTML = I.UI.settings;
+  $("placesBtn").innerHTML = I.UI.places;
   $("sheetClose").innerHTML = I.UI.close;
   $("refreshBtn").addEventListener("click", function () { refresh(true); });
   $("settingsBtn").addEventListener("click", showSettings);
-  $("placeBtn").addEventListener("click", showSettings);
+  $("placeBtn").addEventListener("click", showPlaces);
+  $("placesBtn").addEventListener("click", showPlaces);
   $("sheet").addEventListener("click", function (e) { if (e.target.closest("[data-close]")) closeSheet(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
   $("hourly").addEventListener("click", function (e) { var b = e.target.closest("[data-hour]"); if (b) showHour(+b.dataset.hour); });
   $("daily").addEventListener("click", function (e) { var b = e.target.closest("[data-day]"); if (b) showDay(+b.dataset.day); });
   $("sources").addEventListener("click", function (e) { var b = e.target.closest("[data-src]"); if (b) showSource(b.dataset.src); });
-  var rt; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(drawCharts, 150); });
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible" && Date.now() - state.fetchedAt > 20 * 60000) refresh(false);
+  $("uv").addEventListener("click", function (e) {
+    var t = e.target.closest("[data-uvday]"), s = e.target.closest("[data-skin]");
+    if (t) { uvDay = +t.dataset.uvday; renderUV(state.result); }
+    if (s) { S.skin = +s.dataset.skin; saveSettings(); renderUV(state.result); }
   });
+  // swipe sideways on the big temperature (or the place name) to change place
+  (function () {
+    var x0 = null, y0 = 0, t0 = 0;
+    function down(e) { var p = e.touches ? e.touches[0] : e; x0 = p.clientX; y0 = p.clientY; t0 = Date.now(); }
+    function up(e) {
+      if (x0 == null) return;
+      var p = e.changedTouches ? e.changedTouches[0] : e, dx = p.clientX - x0, dy = p.clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - t0 < 800 && pages().length > 1) goPage(S.page + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+    }
+    ["now", "top"].forEach(function (id) {
+      var el = $(id);
+      el.addEventListener("touchstart", down, { passive: true });
+      el.addEventListener("touchend", up);
+      el.addEventListener("mousedown", down);
+      el.addEventListener("mouseup", up);
+    });
+  })();
+  // the top bar gets a frosted back once the cards scroll under it
+  window.addEventListener("scroll", function () { $("top").classList.toggle("scrolled", window.scrollY > 40); }, { passive: true });
+  var rt; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { if (!state.result) return; drawCharts(); renderNowcast(state.result); renderUV(state.result); }, 150); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState !== "visible") return;
+    if (Date.now() - state.fetchedAt > 20 * 60000) refresh(false);
+    else if (state.result) { render(); refreshNowcast(); }
+  });
+  setInterval(function () { // keep "now" moving and the rain card fresh while the app is open
+    if (document.visibilityState !== "visible" || !state.result) return;
+    var c = mem[state.key];
+    if (c && Date.now() - (c.m15At || 0) > 10 * 60000) refreshNowcast();
+    if ($("sheet").hidden) render();
+  }, 5 * 60000);
   window.SJApp = { back: function () { if (!$("sheet").hidden) { closeSheet(); return true; } return false; } };
 
   // first paint from the last forecast, then update
-  var first = load("sj.cache", null);
-  if (first && first.raw) {
-    try { state.raw = first.raw; state.fetchedAt = first.at; state.where = first.where; state.result = build(first.raw); render(); } catch (e) { state.result = null; }
+  SKY.start($("sky"));
+  var first = load("sj.cache", null), pg0 = page();
+  if (first && first.where && !first.key) first.key = first.where.gps ? "gps" : keyOf(first.where); // saved by 1.1
+  if (first && first.raw && pg0 && first.key === pg0.key) {
+    try { mem[first.key] = first; apply(first); render(); } catch (e) { state.result = null; delete mem[first.key]; }
   }
+  if (!state.result) render();
   refresh(false);
   if (Native && Native.started) { Native.started(); setTimeout(U.quietly, 1500); }
 
