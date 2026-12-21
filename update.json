@@ -1,13 +1,13 @@
 {
-    "build":  7,
-    "name":  "1.7.0",
+    "build":  8,
+    "name":  "1.8.0",
     "shell":  2,
-    "notes":  "Getting ready for the home-screen widget, which comes with the 1.7.0 app file on Google Drive.",
+    "notes":  "New Right now tiles, a more realistic picture and a tidier Settings. For a widget that updates in the background, install the 1.8.0 app file from Google Drive once.",
     "files":  [
                   {
                       "path":  "index.html",
-                      "sha256":  "858b4b7ba8e8b31a70991a6389041355200edc2eac782971021f27931da986e6",
-                      "size":  3800
+                      "sha256":  "daf58ba1656feb7fba3ef920fcee584a98d7aeb635197c2ff4cb26c1eacc81f1",
+                      "size":  3787
                   },
                   {
                       "path":  "manifest.webmanifest",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "88a464f1f8a13a0e13acd325e43dd2c0252b3f31a8c6d9cf5a460e0709c899b3",
+                      "sha256":  "4d5a04c44c35b1afb9f32ecc20d5fadef20d5de9866b9b5ada0b25012a48cf5e",
                       "size":  1395
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "b5eb9eae2ea905790044ba8061b1cd870973d4a76608b5ddf81170206f2164d1",
-                      "size":  175
+                      "sha256":  "e55a1be8067937dc350cf6a9a819c4fb264cc9512f65e8a1725e3d5e1d41e1e6",
+                      "size":  245
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "7d95ba5915d3750750e5835cb5d29c194dd1798432688153466c1692de8319f4",
-                      "size":  22870
+                      "sha256":  "b1912a4e29d6a4d30bd9e16a8391e39a29ddce80596afd483332c29d7347968e",
+                      "size":  25790
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "7aade606ada9c3c765c5984ec4315b58f70b3b7bb6bc1272d2bb836b2d9028d0",
-                      "size":  76805
+                      "sha256":  "10de5aed6120d4c7b3748ab63ea1e9e6f483138ad25db59896ccbf566862b3d7",
+                      "size":  92015
                   },
                   {
                       "path":  "js/chart.js",
@@ -61,8 +61,8 @@
                   },
                   {
                       "path":  "js/engine.js",
-                      "sha256":  "493f29bea8ba8b4391adfb743fe7b80b8f895f950d35369e78e0703d8e76649b",
-                      "size":  28173
+                      "sha256":  "3079ac4b2c2e65a611692268e7327615a6b7df782b3507c1fe5239dff0a7e35b",
+                      "size":  29118
                   },
                   {
                       "path":  "js/icons.js",
@@ -71,13 +71,13 @@
                   },
                   {
                       "path":  "js/models.js",
-                      "sha256":  "8ef8786fd001f42e1238ad9df5834f3886d1e3101ed0a70d73c6c5ee02dd36a9",
-                      "size":  6378
+                      "sha256":  "5ed1edcd7ba6c7db4651fb09fc63b67583c3d2b9fb5e9d18c94ac6f47246ed0f",
+                      "size":  6476
                   },
                   {
                       "path":  "js/sky.js",
-                      "sha256":  "8edbd5a6c6565ff03d6aabbf99c010b5cd6d76e3d1e4aab4f90da6f578ac9eae",
-                      "size":  57906
+                      "sha256":  "3d28559ac447ef931ce7faf27f90fc5e4e5f5bc3835a4799794cdcf2b1909254",
+                      "size":  64826
                   },
                   {
                       "path":  "js/update.js",

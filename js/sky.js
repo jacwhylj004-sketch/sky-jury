@@ -42,6 +42,9 @@
     return ["255,255,255", "245,248,252", "184,200,224"];
   }
 
+  /** The sky's own colour, which fills cloud shadows a little (1.8). */
+  function skyAmb() { var c = rgb(pal.sky[1]); return c.join(","); }
+
   // ---------- state ----------
   var cv, ctx, W = 0, H = 0, DPR = 1, hz = 0, crest = 0, u = 1, wide = false;
   var scene = null, pal = P.clearDay;
@@ -152,25 +155,50 @@
   /**
    * Paints cloud texture pixel by pixel. o: { w, h, scale (px per noise unit), stretch (x), env(u, v) 0..1 (where
    * cloud may be), th (how much of the noise shows), soft, alpha, cols [light, body, shade] "r,g,b", seed }
+   * 1.8, for realism: the noise is "warped" so edges billow and curl like real cumulus rather than blot, and each
+   * point is lit by looking a few steps towards the sun (o.lx, o.ly, in noise units) and dimming by how much cloud is
+   * in the way, so clouds get bright sunlit sides, soft self-shadow, darker flat bases and a thin bright rim where they
+   * are thin. o.amb: the sky colour that fills the shadows; o.absorb: how dark thick cloud gets; o.warp; o.billow.
    */
   function noiseClouds(o) {
     makePerm();
     var c = layer(o.w, o.h), g = c.getContext("2d"), img = g.createImageData(c.width, c.height), d = img.data;
-    var L = col3(o.cols[0]), B = col3(o.cols[1]), S = col3(o.cols[2]), sx = o.seed * 13.7, sy = o.seed * 7.3, k = 0;
-    for (var y = 0; y < c.height; y++) {
-      for (var x = 0; x < c.width; x++, k += 4) {
-        var u = x / c.width, v = y / c.height, e = o.env(u, v);
+    var Lc = col3(o.cols[0]), B = col3(o.cols[1]), S = col3(o.cols[2]), A = o.amb ? col3(o.amb) : S;
+    var sx = o.seed * 13.7, sy = o.seed * 7.3, k = 0, cw = c.width, ch = c.height;
+    var base = o.base == null ? 0.18 : o.base, warp = o.warp == null ? 0.55 : o.warp, absorb = o.absorb == null ? 5 : o.absorb, billow = !!o.billow;
+    var lx = o.lx == null ? 0.22 : o.lx, ly = o.ly == null ? -0.3 : o.ly, ll = Math.sqrt(lx * lx + ly * ly) || 1;
+    lx /= ll; ly /= ll;
+    var stepU = [0.07, 0.16, 0.3], du = o.scale * o.stretch / cw, dv = o.scale / ch; // noise units to picture fractions
+    function shape(x, y, oct) { // fractal noise, optionally with rounded "billows"
+      if (!billow) return fbm(x, y, oct);
+      var s = 0, a = 0.5, f = 1, n = 0;
+      for (var i = 0; i < oct; i++) { var v = vnoise(x * f + i * 17.3, y * f - i * 9.1); s += a * (i ? 1 - Math.abs(2 * v - 1) * 0.9 : v); n += a; a *= 0.5; f *= 2.03; }
+      return s / n;
+    }
+    for (var y = 0; y < ch; y++) {
+      for (var x = 0; x < cw; x++, k += 4) {
+        var u = x / cw, v = y / ch, e = o.env(u, v);
         if (e <= 0) { d[k + 3] = 0; continue; }
         var nx = x / o.scale / o.stretch + sx, ny = y / o.scale + sy;
-        var n = fbm(nx, ny, 5), dens = n * 0.65 + e * 0.6 - o.th;
-        var a = clamp(dens / o.soft, 0, 1);
+        var wx = nx, wy = ny;
+        if (warp) { wx += warp * (fbm(nx * 0.55 + 3.1, ny * 0.55 - 1.7, 3) - 0.5) * 2; wy += warp * (fbm(nx * 0.55 - 4.3, ny * 0.55 + 2.9, 3) - 0.5) * 2; }
+        var dens = shape(wx, wy, 5) * 0.65 + e * 0.6 - o.th;
+        var a = clamp(dens / o.soft, 0, 1) * clamp(e / 0.15, 0, 1); // fades out before the edge of where cloud may be
         if (a <= 0) { d[k + 3] = 0; continue; }
-        var above = fbm(nx, ny - 0.18, 3) * 0.65 + o.env(u, Math.max(0, v - 0.05)) * 0.6 - o.th;
-        var lit = clamp(0.55 + (dens - above) * 2.2 - v * 0.35, 0, 1); // lit from above, darker underneath
+        // how much cloud lies between this point and the sun
+        var od = 0;
+        for (var j = 0; j < 3; j++) {
+          var su = stepU[j], ox = lx * su, oy = ly * su;
+          var dd = fbm(wx + ox, wy + oy, 3) * 0.65 + o.env(clamp(u + ox * du, 0, 1), clamp(v + oy * dv, 0, 1)) * 0.6 - o.th;
+          if (dd > 0) od += dd * su;
+        }
+        var T = Math.exp(-od * absorb * 6);
+        var lit = clamp(base + T * 0.95 - v * 0.22 + (1 - a) * T * 0.35, 0, 1); // + a bright rim where the cloud is thin
         var r, gg, b;
-        if (lit > 0.5) { var f = (lit - 0.5) * 2; r = B[0] + (L[0] - B[0]) * f; gg = B[1] + (L[1] - B[1]) * f; b = B[2] + (L[2] - B[2]) * f; }
+        if (lit > 0.5) { var f = (lit - 0.5) * 2; r = B[0] + (Lc[0] - B[0]) * f; gg = B[1] + (Lc[1] - B[1]) * f; b = B[2] + (Lc[2] - B[2]) * f; }
         else { var f2 = lit * 2; r = S[0] + (B[0] - S[0]) * f2; gg = S[1] + (B[1] - S[1]) * f2; b = S[2] + (B[2] - S[2]) * f2; }
-        d[k] = r; d[k + 1] = gg; d[k + 2] = b; d[k + 3] = 255 * a * o.alpha;
+        var am = (1 - lit) * 0.25; // shadows pick up a little of the sky's colour
+        d[k] = r + (A[0] - r) * am; d[k + 1] = gg + (A[1] - gg) * am; d[k + 2] = b + (A[2] - b) * am; d[k + 3] = 255 * a * o.alpha;
       }
     }
     g.putImageData(img, 0, 0);
@@ -190,12 +218,37 @@
     g.save(); g.globalAlpha = a; g.fillStyle = p; g.fillRect(x, y, w, h); g.restore();
   }
 
+  /**
+   * 1.8: a texture of light and shade from fractal noise, painted at half the screen's size and laid over a layer.
+   * fn(x, y) gives [noise x, noise y] for a point (so patches can shrink with distance); cols: [dark "r,g,b", light
+   * "r,g,b"]; a: strength; top/bottom: the band to cover.
+   */
+  function mottle(g, top, bottom, fn, cols, a, oct) {
+    makePerm();
+    var q = 2, w = Math.ceil(W / q), h = Math.ceil((bottom - top) / q);
+    if (h <= 0) return;
+    var c = layer(w, h), cg = c.getContext("2d"), img = cg.createImageData(w, h), d = img.data, Dk = col3(cols[0]), Lt = col3(cols[1]), k = 0;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++, k += 4) {
+      var p = fn(x * q, top + y * q), n = fbm(p[0], p[1], oct || 4) - 0.5, C = n < 0 ? Dk : Lt;
+      d[k] = C[0]; d[k + 1] = C[1]; d[k + 2] = C[2]; d[k + 3] = clamp(Math.abs(n) * 2.4, 0, 1) * 255 * a;
+    }
+    cg.putImageData(img, 0, 0);
+    g.save(); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, top, w * q, h * q); g.restore();
+  }
+
   // ---------- static layers ----------
   function paintSky() {
     var o = hiLayer(), g = o.g, s = pal.sky;
     var grad = g.createLinearGradient(0, 0, 0, hz);
-    grad.addColorStop(0, s[0]); grad.addColorStop(0.5, s[1]); grad.addColorStop(1, s[2]);
+    // 1.8: like a real sky, the blue deepens overhead and pales quickly in the last stretch above the horizon
+    grad.addColorStop(0, shade(s[0], -0.06)); grad.addColorStop(0.3, s[0]); grad.addColorStop(0.62, s[1]); grad.addColorStop(0.88, s[2]);
+    grad.addColorStop(1, scene.night ? s[2] : mix(s[2], "#ffffff", grey() ? 0.15 : 0.35));
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    if (!scene.night && scene.kind === "clear" && !lowSun()) { // the bright haze around the sun (sunlight scattered by the air)
+      var sp0 = sunPos(), mie = g.createRadialGradient(sp0.x, sp0.y, 0, sp0.x, sp0.y, Math.max(W, hz) * 0.95);
+      mie.addColorStop(0, "rgba(255,252,236,.55)"); mie.addColorStop(0.18, "rgba(240,248,255,.22)"); mie.addColorStop(1, "rgba(220,236,255,0)");
+      g.fillStyle = mie; g.fillRect(0, 0, W, hz + 4);
+    }
     if (lowSun()) { // warm glow along the horizon where the sun is
       var warm = g.createRadialGradient(spot.sunX, hz, 10, spot.sunX, hz, Math.max(W, H) * 0.6);
       warm.addColorStop(0, scene.kind === "clear" ? "rgba(255,196,130,.6)" : "rgba(255,190,140,.2)");
@@ -208,13 +261,14 @@
       g.fillStyle = lit; g.fillRect(0, 0, W, hz);
     }
     // painted cloud texture across the sky: a wispy, dappled patch on fair days, a full textured deck when grey
-    var cc = cloudCols(), half = 2, tw = Math.ceil(W / half), th = Math.ceil((hz + 10) / half), tex = null;
+    var cc = cloudCols(), half = DPR >= 2 ? 1.25 : 1.5, tw = Math.ceil(W / half), th = Math.ceil((hz + 10) / half), tex = null; // 1.8: finer than before (was 2)
     if (scene.clouds >= 6 || scene.fog) {
-      tex = noiseClouds({ w: tw, h: th, scale: 70 / half * u, stretch: 2.2, th: scene.kind === "storm" ? 0.05 : 0.18, soft: 0.35, alpha: scene.fog ? 0.7 : 0.95, cols: cc, seed: 3,
+      tex = noiseClouds({ w: tw, h: th, scale: 70 / half * u, stretch: 2.2, th: scene.kind === "storm" ? 0.05 : 0.18, soft: 0.35, alpha: scene.fog ? 0.7 : 0.95, cols: cc, seed: 3, amb: skyAmb(), absorb: scene.kind === "storm" ? 6 : 4,
+        lx: (spot.sunX / W - 0.5) * 0.6, ly: -1,
         env: function (a, b) { return 1 - b * 0.55; } });
     } else if (scene.clouds >= 1 || !scene.night) {
       var cx = wide ? 0.62 : 0.55;
-      tex = noiseClouds({ w: tw, h: th, scale: 26 / half * u, stretch: 2.6, th: 0.56, soft: 0.22, alpha: scene.night ? 0.35 : 0.85, cols: cc, seed: 5,
+      tex = noiseClouds({ w: tw, h: th, scale: 26 / half * u, stretch: 2.6, th: 0.56, soft: 0.22, alpha: scene.night ? 0.35 : 0.85, cols: cc, seed: 5, absorb: 1.2, warp: 0.8, amb: skyAmb(),
         env: function (a, b) { // a soft diagonal streak from the top towards the right, like high fair-weather cloud
           var dx = a - (cx + (0.42 - b) * 0.55), band = 1 - Math.abs(dx) / 0.32;
           return clamp(band, 0, 1) * clamp(1 - b * 1.15, 0, 1) * (scene.clouds >= 2 ? 1 : 0.8);
@@ -247,6 +301,9 @@
       g.fillRect(bx, by, bw, (0.5 + f * 1.6) * Math.max(1, u * 0.8));
     }
     g.globalAlpha = 1;
+    // 1.8: wind ripples on the lake, long and thin far away and broader close up, like real water seen low down
+    mottle(g, hz + 1, bottom, function (x, y) { var p = clamp((y - hz) / (bottom - hz), 0.02, 1); return [x / (90 * p + 12) / u, (y - hz) / (2.2 * p + 0.5) / u]; },
+      [scene.night ? "8,16,40" : shade(wa[1], -0.35).replace(/^rgb\(|\)$/g, ""), scene.night ? "120,140,190" : "255,255,255"], scene.night ? 0.2 : 0.22, 4);
     // distant hazy hills: a long low coast on the left and islands on the right
     function row(yb, amp, f, ph, col, from, to) {
       g.fillStyle = col; g.beginPath(); g.moveTo(from, hz + 1);
@@ -350,10 +407,13 @@
       dg.addColorStop(0, rgba("#1f5a52", night ? 0.15 : 0.18)); dg.addColorStop(1, "rgba(31,90,82,0)");
       h.fillStyle = dg; h.beginPath(); h.ellipse(mx + r * 0.3, my + r * 0.16, r * 0.8, r * 0.16, 0, 0, 6.283); h.fill();
     });
+    // 1.8: patches of lighter and darker grass that shrink into the distance, as in a real meadow
+    mottle(h, crest - 4, Math.min(H, crest + H * 0.36), function (x, y) { var d = Math.max(8, y - hz) / u; return [(x - W / 2) / d * 1.6, 2600 / d / Math.sqrt(H / u) + 50]; }, // true perspective: patches shrink towards the horizon
+      [night ? "6,18,14" : snow ? "120,140,170" : "34,80,40", night ? "90,120,110" : snow ? "255,255,255" : "236,250,170"], night ? 0.35 : 0.42, 5);
     // fine grass texture: many thin short strokes at the screen's own resolution
     seed = 83;
     var light = shade(pal.grass[0], snow ? -0.06 : 0.18), dark = shade(pal.grass[1], -0.22), mid = mix(pal.grass[0], pal.grass[1], 0.5), warmG = night ? dark : snow ? "#dfe8f0" : "#d8e48c";
-    var n = Math.round(W * 16);
+    var n = Math.round(W * 28); // 1.8: denser (was 16 per pixel of width)
     h.lineCap = "round";
     [[dark, 0.32, 0.7], [mid, 0.4, 0.7], [light, 0.45, 0.6], [warmG, 0.35, 0.55]].forEach(function (cfg, k) {
       h.strokeStyle = cfg[0]; h.globalAlpha = cfg[1]; h.lineWidth = cfg[2] * Math.max(1, u);
@@ -439,17 +499,17 @@
 
   var spriteCache = {};
   function makeCloudSprites() {
-    var cc = cloudCols(), key = cc.join("|");
+    var cc = cloudCols(), key = cc.join("|"), fair = scene.kind === "clear" || scene.kind === "cloud"; // billowy heaps in fair weather, softer in rain
     if (!spriteCache[key]) {
       spriteCache[key] = [0, 1, 2, 3].map(function (k) {
-        return noiseClouds({ w: 260, h: 136, scale: 30, stretch: 1.5, th: 0.42, soft: 0.2, alpha: 1, cols: cc, seed: 11 + k * 5,
+        return noiseClouds({ w: 520, h: 272, scale: 60, stretch: 1.5, th: 0.42, soft: fair ? 0.24 : 0.32, alpha: 1, cols: cc, seed: 11 + k * 5, billow: fair, absorb: fair ? 2.2 : 3.5, base: fair ? 0.3 : 0.2, warp: 0.45, amb: skyAmb(),
           env: function (a, b) { // a rounded heap with a flatter base, kept inside the picture
             var ex = (a - 0.5) / 0.44, ey = b < 0.68 ? (b - 0.68) / 0.6 : (b - 0.68) / 0.2;
             return clamp(1 - Math.sqrt(ex * ex + ey * ey), 0, 1) * 1.3;
           } });
       });
       spriteCache[key + "c"] = [0, 1].map(function (k) {
-        return noiseClouds({ w: 300, h: 80, scale: 16, stretch: 4, th: 0.5, soft: 0.25, alpha: scene.night ? 0.5 : 0.8, cols: [cc[0], cc[0], cc[1]], seed: 31 + k * 3,
+        return noiseClouds({ w: 480, h: 128, scale: 25.6, stretch: 4, th: 0.5, soft: 0.25, alpha: scene.night ? 0.5 : 0.8, cols: [cc[0], cc[0], cc[1]], seed: 31 + k * 3, absorb: 1, warp: 0.9,
           env: function (a, b) { var ex = (a - 0.5) / 0.47, ey = (b - 0.5) / 0.42; return clamp(1 - (ex * ex + ey * ey), 0, 1); } });
       });
     }
@@ -539,20 +599,41 @@
     if (!sunShows()) return;
     var sp = sunPos(), x = sp.x, y = sp.y, r = sp.r, low = lowSun();
     if (!scene.night) {
-      var pulse = still ? 1 : 1 + 0.04 * Math.sin(t / 1600);
-      var glow = g.createRadialGradient(x, y, r * 0.5, x, y, r * 7 * pulse);
-      glow.addColorStop(0, low ? "rgba(255,200,130,.75)" : "rgba(255,244,200,.7)"); glow.addColorStop(1, "rgba(255,240,200,0)");
-      g.fillStyle = glow; g.beginPath(); g.arc(x, y, r * 7 * pulse, 0, 6.283); g.fill();
-      if (scene.sunUp && scene.kind === "clear") { // faint turning rays
-        g.save(); g.translate(x, y); g.rotate(still ? 0 : t / 40000);
-        for (var k = 0; k < 12; k++) {
-          g.rotate(Math.PI / 6);
-          var rg = g.createLinearGradient(r, 0, r * 6, 0); rg.addColorStop(0, "rgba(255,248,215,.16)"); rg.addColorStop(1, "rgba(255,248,215,0)");
-          g.fillStyle = rg; g.beginPath(); g.moveTo(r, -r * 0.12); g.lineTo(r * 6, -r * (k % 2 ? 0.5 : 0.8)); g.lineTo(r * 6, r * (k % 2 ? 0.5 : 0.8)); g.lineTo(r, r * 0.12); g.closePath(); g.fill();
-        }
-        g.restore();
+      // 1.8: drawn like a camera sees it: a white-hot disc, a tight bloom, a wide soft glare, faint fine rays and
+      // a few lens ghosts along the line through the middle of the screen, all added as light
+      var pulse = still ? 1 : 1 + 0.03 * Math.sin(t / 1600), clear = scene.kind === "clear";
+      g.save(); g.globalCompositeOperation = "lighter";
+      var wide2 = g.createRadialGradient(x, y, r * 0.5, x, y, r * 9 * pulse);
+      wide2.addColorStop(0, low ? "rgba(255,190,120,.4)" : "rgba(255,246,214,.3)"); wide2.addColorStop(0.35, low ? "rgba(255,170,100,.1)" : "rgba(255,244,220,.07)"); wide2.addColorStop(1, "rgba(255,240,210,0)");
+      g.fillStyle = wide2; g.beginPath(); g.arc(x, y, r * 9 * pulse, 0, 6.283); g.fill();
+      if (scene.sunUp) {
+        var bloom = g.createRadialGradient(x, y, r * 0.7, x, y, r * 2);
+        bloom.addColorStop(0, low ? "rgba(255,226,170,.6)" : "rgba(255,255,244,.62)"); bloom.addColorStop(1, "rgba(255,250,230,0)");
+        g.fillStyle = bloom; g.beginPath(); g.arc(x, y, r * 2, 0, 6.283); g.fill();
       }
-      if (scene.sunUp) { g.fillStyle = low ? "#ffcf8a" : "#fff6d6"; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); }
+      if (scene.sunUp && clear) {
+        g.translate(x, y); g.rotate(still ? 0.2 : t / 90000);
+        for (var k = 0; k < 28; k++) { // fine rays of uneven length, like a lens's starburst
+          var len = r * (3 + ((k * 37) % 11) / 2.2), wdt = r * (k % 4 ? 0.035 : 0.07);
+          var rg = g.createLinearGradient(r * 0.9, 0, len, 0); rg.addColorStop(0, "rgba(255,250,230," + (k % 4 ? 0.1 : 0.18) + ")"); rg.addColorStop(1, "rgba(255,250,230,0)");
+          g.fillStyle = rg; g.beginPath(); g.moveTo(r * 0.9, -wdt); g.lineTo(len, 0); g.lineTo(r * 0.9, wdt); g.closePath(); g.fill();
+          g.rotate(Math.PI * 2 / 28);
+        }
+        g.setTransform(DPR, 0, 0, DPR, 0, 0);
+        var mx = W / 2, my = H * 0.42, vx = mx - x, vy = my - y;
+        [[0.55, 0.5, "120,190,255", 0.045], [0.85, 0.22, "160,255,200", 0.04], [1.25, 0.9, "255,200,140", 0.035], [1.6, 0.35, "190,160,255", 0.04]].forEach(function (gh) {
+          var gx = x + vx * gh[0], gy = y + vy * gh[0], gr = r * gh[1];
+          var gg = g.createRadialGradient(gx, gy, gr * 0.2, gx, gy, gr);
+          gg.addColorStop(0, "rgba(" + gh[2] + "," + gh[3] * 0.4 + ")"); gg.addColorStop(0.8, "rgba(" + gh[2] + "," + gh[3] + ")"); gg.addColorStop(1, "rgba(" + gh[2] + ",0)");
+          g.fillStyle = gg; g.beginPath(); g.arc(gx, gy, gr, 0, 6.283); g.fill();
+        });
+      }
+      g.restore();
+      if (scene.sunUp) {
+        var disc = g.createRadialGradient(x, y, 0, x, y, r);
+        disc.addColorStop(0, "#ffffff"); disc.addColorStop(0.7, low ? "#fff0d0" : "#fffdf2"); disc.addColorStop(1, low ? "#ffd59a" : "#fff6d6");
+        g.fillStyle = disc; g.beginPath(); g.arc(x, y, r * 0.86, 0, 6.283); g.fill();
+      }
       return;
     }
     var mg = g.createRadialGradient(x, y, r, x, y, r * 5);

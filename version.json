@@ -1,6 +1,6 @@
 {
-    "build":  7,
-    "name":  "1.7.0",
-    "notes":  "Getting ready for the home-screen widget, which comes with the 1.7.0 app file on Google Drive.",
+    "build":  8,
+    "name":  "1.8.0",
+    "notes":  "New Right now tiles, a more realistic picture and a tidier Settings. For a widget that updates in the background, install the 1.8.0 app file from Google Drive once.",
     "shell":  2
 }

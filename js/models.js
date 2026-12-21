@@ -58,7 +58,8 @@
   ];
 
   var VARS = ["temperature_2m", "apparent_temperature", "relative_humidity_2m", "precipitation", "precipitation_probability",
-    "weather_code", "cloud_cover", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"];
+    "weather_code", "cloud_cover", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m",
+    "dew_point_2m", "pressure_msl", "visibility"]; // the last three for the Right now tiles (1.8)
 
   var api = { MODELS: MODELS, EXTRA: EXTRA, VARS: VARS, NOWCAST: NOWCAST, all: MODELS.concat(EXTRA) };
   api.byId = {};

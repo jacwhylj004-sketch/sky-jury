@@ -20,7 +20,8 @@
   var K = 2.5;
   // Smallest spread treated as real disagreement, per quantity, in Open-Meteo's units.
   var FLOOR = { temperature_2m: 0.8, apparent_temperature: 1.0, relative_humidity_2m: 6, cloud_cover: 15,
-    wind_speed_10m: 4, wind_gusts_10m: 6, precipitation: 0.35 /* on the log1p scale */ };
+    wind_speed_10m: 4, wind_gusts_10m: 6, precipitation: 0.35 /* on the log1p scale */,
+    dew_point_2m: 0.8, pressure_msl: 0.8 /* hPa */, visibility: 0.35 /* on the log scale */ };
   var WET = 0.1; // mm in an hour that counts as rain
   var WET_DAY = 0.5; // mm in a day
 
@@ -171,6 +172,8 @@
         if (inst.wind_speed != null) d.wind_speed_10m[i] = inst.wind_speed * 3.6;
         if (inst.wind_from_direction != null) d.wind_direction_10m[i] = inst.wind_from_direction;
         if (inst.wind_speed_of_gust != null) d.wind_gusts_10m[i] = inst.wind_speed_of_gust * 3.6;
+        if (inst.dew_point_temperature != null) d.dew_point_2m[i] = inst.dew_point_temperature;
+        if (inst.air_pressure_at_sea_level != null) d.pressure_msl[i] = inst.air_pressure_at_sea_level;
       }
       // next_1_hours covers t..t+1h; Open-Meteo labels rain by the end of the hour, so it goes on t+1h
       var n1 = e.data && e.data.next_1_hours, j = idx[t + 3600];
@@ -200,6 +203,9 @@
       if (e.windSpeed10m != null) d.wind_speed_10m[i] = e.windSpeed10m * 3.6;
       if (e.windDirectionFrom10m != null) d.wind_direction_10m[i] = e.windDirectionFrom10m;
       if (e.windGustSpeed10m != null) d.wind_gusts_10m[i] = e.windGustSpeed10m * 3.6;
+      if (e.screenDewPointTemperature != null) d.dew_point_2m[i] = e.screenDewPointTemperature;
+      if (e.mslp != null) d.pressure_msl[i] = e.mslp / 100; // Pa to hPa
+      if (e.visibility != null) d.visibility[i] = e.visibility; // metres
       if (e.totalPrecipAmount != null) d.precipitation[i] = e.totalPrecipAmount;
       if (e.probOfPrecipitation != null) d.precipitation_probability[i] = e.probOfPrecipitation;
       if (e.significantWeatherCode != null && MO_CODES.hasOwnProperty(e.significantWeatherCode)) d.weather_code[i] = MO_CODES[e.significantWeatherCode];
@@ -259,13 +265,18 @@
       H.values = {};
       temp.forEach(function (x) { H.values[x.id] = { temp: x.v, w: x.w, out: !!rt.dropped[x.id] }; });
 
-      var simple = { apparent_temperature: "feels", relative_humidity_2m: "humidity", cloud_cover: "cloud", wind_speed_10m: "wind", wind_gusts_10m: "gust" };
+      var simple = { apparent_temperature: "feels", relative_humidity_2m: "humidity", cloud_cover: "cloud", wind_speed_10m: "wind", wind_gusts_10m: "gust",
+        dew_point_2m: "dew", pressure_msl: "pressure" };
       Object.keys(simple).forEach(function (v) {
         var r = robust(collect(used, v, i, lead), FLOOR[v]);
         H[simple[v]] = r ? r.mean : null;
         if (v === "wind_speed_10m") H.windSd = r ? r.sd : null;
       });
       if (H.gust != null && H.wind != null && H.gust < H.wind) H.gust = H.wind;
+      if (H.dew != null && H.temp != null && H.dew > H.temp) H.dew = H.temp;
+      // visibility runs from a few metres in fog to tens of kilometres, so sources are compared on a log scale
+      var rv = robust(collect(used, "visibility", i, lead).filter(function (x) { return x.v > 0; }), FLOOR.visibility, Math.log);
+      H.vis = rv ? rv.mean : null;
 
       var dirs = collect(used, "wind_direction_10m", i, lead);
       H.dir = circularMean(dirs.map(function (x) { return { deg: x.v, w: x.w }; }));

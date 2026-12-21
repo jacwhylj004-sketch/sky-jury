@@ -7,7 +7,7 @@
 
   // ---------- settings ----------
   // saved: other places [{name, area, lat, lon}]; useGps: the first page is where you are; page: the page showing.
-  var DEFAULTS = { temp: "C", wind: "mph", rain: "mm", useGps: true, place: null, saved: [], page: 0, skin: 2, moKey: "" };
+  var DEFAULTS = { temp: "C", wind: "mph", rain: "mm", press: "mb", dist: "mi", useGps: true, place: null, saved: [], page: 0, skin: 2, moKey: "" };
   var S = load("sj.settings", DEFAULTS);
   Object.keys(DEFAULTS).forEach(function (k) { if (S[k] === undefined) S[k] = DEFAULTS[k]; });
   if (S.place && !S.useGps && !S.saved.some(function (p) { return near(p, S.place, 1); })) S.saved.unshift(S.place); // from 1.1
@@ -29,6 +29,8 @@
     if (S.rain === "in") return (mm / 25.4 < 0.01 && mm > 0 ? "<0.01" : (mm / 25.4).toFixed(2)) + " in";
     return (mm > 0 && mm < 0.1 ? "<0.1" : mm < 10 ? mm.toFixed(1) : Math.round(mm)) + " mm";
   }
+  function fPr(h) { return h == null ? "–" : S.press === "inHg" ? (h * 0.02953).toFixed(2) : String(Math.round(h)); }
+  function fD(m) { if (m == null) return "–"; var v = S.dist === "km" ? m / 1000 : m / 1609.344; return (v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2).replace(/0$/, "")) + (S.dist === "km" ? " km" : v === 1 ? " mile" : " miles"); }
   function fP(p) { return p == null ? "–" : Math.round(p / 5) * 5 + "%"; }
   var COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
   function compass(d) { return d == null ? "" : COMPASS[Math.round(d / 22.5) % 16]; }
@@ -109,11 +111,12 @@
     return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) +
       "&hourly=" + M.VARS.join(",") + "&models=" + ids + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh");
   }
-  // Sunrise, sunset, UV, and yesterday's figures (Open-Meteo's own best blend; one small request).
+  // Sunrise, sunset, UV, and yesterday's figures (Open-Meteo's own best blend; one small request). Yesterday's humidity
+  // and pressure (1.8) give the Right now tiles "Similar to yesterday" and the pressure trend just after midnight.
   function astro(lat, lon) {
     return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) +
       "&daily=sunrise,sunset,daylight_duration,uv_index_max,uv_index_clear_sky_max,temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max" +
-      "&hourly=uv_index,uv_index_clear_sky&past_days=1&forecast_days=16&timezone=auto&timeformat=unixtime");
+      "&hourly=uv_index,uv_index_clear_sky,relative_humidity_2m,pressure_msl&past_days=1&forecast_days=16&timezone=auto&timeformat=unixtime");
   }
   // UV from the EU's Copernicus atmosphere service (CAMS), a second, independent UV forecast.
   function cams(lat, lon) {
@@ -247,6 +250,7 @@
     var res = E.consensus(om.grid, members);
     res.moPlace = placeMo;
     res.astro = raw.astro && raw.astro.daily ? raw.astro.daily : null;
+    res.astroH = raw.astro && raw.astro.hourly ? raw.astro.hourly : null;
     res.uv = E.uvBlend(raw.astro, raw.cams);
     res.nowcast = E.nowcast(raw.m15);
     return res;
@@ -572,19 +576,156 @@
     at.innerHTML = '<p class="nc-head">' + esc(head) + "</p>" + svg;
   }
 
+  // ---------- Right now (1.8): square tiles like the phone's own weather app, each with a picture ----------
+  var RN_ICON = {
+    uv: '<circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
+    hum: '<path d="M8 1.8C6 4.6 3.8 7.2 3.8 9.8a4.2 4.2 0 0 0 8.4 0C12.2 7.2 10 4.6 8 1.8z"/>',
+    wind: '<path d="M1.5 6h8.2a2.2 2.2 0 1 0-2.2-2.2M1.5 9.5h11a2 2 0 1 1-2 2M1.5 13h5"/>',
+    dew: '<path d="M5 2v7.4a2.6 2.6 0 1 0 2 0V2a1 1 0 0 0-2 0z"/><path d="M12 4.5c-.9 1.3-1.9 2.4-1.9 3.6a1.9 1.9 0 0 0 3.8 0c0-1.2-1-2.3-1.9-3.6z"/>',
+    press: '<circle cx="8" cy="8" r="6.3"/><path d="M8 8l3-3M8 3.3v1M3.3 8h1M12.7 8h-1"/>',
+    vis: '<path d="M1.2 8S3.8 3.6 8 3.6 14.8 8 14.8 8 12.2 12.4 8 12.4 1.2 8 1.2 8z"/><circle cx="8" cy="8" r="2.2"/>',
+    sun: '<path d="M1.5 12.5h13M4 12.5a4 4 0 0 1 8 0M8 4.6V3M3.7 6.6 2.6 5.5M12.3 6.6l1.1-1.1"/>',
+    cloud: '<path d="M4.6 12.6h7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7-.4A2.6 2.6 0 0 0 4.6 12.6z"/>'
+  };
+  function rnTile(key, label, say, fig, wide) {
+    return '<div class="rn glass' + (wide ? " rn-wide" : "") + '"><div class="rn-head"><svg viewBox="0 0 16 16" aria-hidden="true">' + RN_ICON[key] + "</svg>" + label + "</div>" +
+      '<div class="rn-say">' + say + '</div><div class="rn-fig">' + fig + "</div></div>";
+  }
+  function rnBar(frac, cls, mark) {
+    var f = Math.max(0, Math.min(1, frac || 0));
+    return '<div class="rn-bar ' + cls + '">' + (mark != null ? '<span class="rn-mark" style="left:' + (f * 100).toFixed(1) + '%">' + mark + "</span>" : '<span class="rn-fill" style="width:' + (f * 100).toFixed(1) + '%"></span>') + "</div>";
+  }
+  /** Beaufort scale words (km/h limits). */
+  function beaufort(k) {
+    var lim = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118], words = ["Calm", "Light air", "Light breeze", "Gentle breeze", "Moderate breeze", "Fresh breeze", "Strong breeze", "Near gale", "Gale", "Severe gale", "Storm", "Violent storm", "Hurricane force"];
+    for (var i = 0; i < lim.length; i++) if (k < lim[i]) return words[i];
+    return words[12];
+  }
+  function windDial(H) {
+    var C = 60, R = 52, ticks = "", i;
+    for (i = 0; i < 72; i++) {
+      var a = i * 5 * Math.PI / 180, big = i % 18 === 0, mid = i % 6 === 0, r0 = R - (big ? 7 : mid ? 5 : 3);
+      ticks += '<line x1="' + (C + r0 * Math.sin(a)).toFixed(1) + '" y1="' + (C - r0 * Math.cos(a)).toFixed(1) + '" x2="' + (C + R * Math.sin(a)).toFixed(1) + '" y2="' + (C - R * Math.cos(a)).toFixed(1) + '" class="' + (big ? "tk-b" : "tk") + '"/>';
+    }
+    var lab = [["N", 0], ["E", 90], ["S", 180], ["W", 270]].map(function (x) {
+      var a = x[1] * Math.PI / 180, r = R + 9; // outside the ring, so the arrow never covers them
+      return '<text x="' + (C + r * Math.sin(a)).toFixed(1) + '" y="' + (C - r * Math.cos(a) + 3.5).toFixed(1) + '" class="' + (x[0] === "N" ? "dl dl-n" : "dl") + '">' + x[0] + "</text>";
+    }).join("");
+    var arrow = "";
+    if (H.dir != null) { // a pointer that comes in from where the wind blows from and points the way it goes
+      arrow = '<g transform="rotate(' + Math.round(H.dir) + " " + C + " " + C + ')"><path d="M' + C + " " + (C - R + 9) + "L" + (C - 5) + " " + (C - R + 1) + "H" + (C + 5) + 'Z" class="w-tail"/>' +
+        '<line x1="' + C + '" y1="' + (C - R + 9) + '" x2="' + C + '" y2="' + (C - 27) + '" class="w-shaft"/><line x1="' + C + '" y1="' + (C + 27) + '" x2="' + C + '" y2="' + (C + R - 12) + '" class="w-shaft"/>' +
+        '<path d="M' + C + " " + (C + R - 3) + "L" + (C - 6) + " " + (C + R - 13) + "H" + (C + 6) + 'Z" class="w-head"/></g>';
+    }
+    return '<svg viewBox="-8 -8 136 136" class="rn-dial" role="img" aria-label="Wind ' + esc(fW(H.wind)) + (compass(H.dir) ? " from the " + compass(H.dir) : "") + '">' + ticks + lab + arrow +
+      '<circle cx="' + C + '" cy="' + C + '" r="25" class="dial-hub"/>' +
+      '<text x="' + C + '" y="' + (C - 9) + '" class="dc-s">' + (compass(H.dir) || "–") + "</text>" +
+      '<text x="' + C + '" y="' + (C + 8) + '" class="dc-v">' + (H.wind == null ? "–" : Math.round(cW(H.wind))) + "</text>" +
+      '<text x="' + C + '" y="' + (C + 19) + '" class="dc-s">' + WU[S.wind] + "</text></svg>";
+  }
+  function pressGauge(p, change) {
+    var C = 60, R = 46, lo = 960, hi = 1050, a0 = -225, a1 = 45;
+    var ang = function (v) { return (a0 + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (a1 - a0)) * Math.PI / 180; };
+    var pt = function (a, r) { return (C + r * Math.cos(a)).toFixed(1) + " " + (C + r * Math.sin(a)).toFixed(1); };
+    var arc = function (v0, v1, r, cls) { var s0 = ang(v0), s1 = ang(v1); return '<path d="M' + pt(s0, r) + "A" + r + " " + r + " 0 " + (s1 - s0 > Math.PI ? 1 : 0) + " 1 " + pt(s1, r) + '" class="' + cls + '"/>'; };
+    var ticks = "", v;
+    for (v = lo; v <= hi; v += 5) {
+      var a = ang(v), big = v % 25 === 0, r1 = R + 6, r2 = R + (big ? 12 : 9);
+      ticks += '<line x1="' + (C + r1 * Math.cos(a)).toFixed(1) + '" y1="' + (C + r1 * Math.sin(a)).toFixed(1) + '" x2="' + (C + r2 * Math.cos(a)).toFixed(1) + '" y2="' + (C + r2 * Math.sin(a)).toFixed(1) + '" class="' + (big ? "tk-b" : "tk") + '"/>';
+    }
+    return '<svg viewBox="0 0 120 120" class="rn-dial" role="img" aria-label="Pressure ' + fPr(p) + " " + (S.press === "inHg" ? "inches" : "millibars") + '">' + ticks +
+      arc(lo, hi, R, "pg-track") + (p != null ? arc(lo, p, R, "pg-fill") + '<circle cx="' + pt(ang(p), R).split(" ")[0] + '" cy="' + pt(ang(p), R).split(" ")[1] + '" r="5" class="pg-dot"/>' : "") +
+      '<text x="' + C + '" y="' + (C + 4) + '" class="dc-v">' + fPr(p) + "</text>" +
+      '<text x="' + C + '" y="' + (C + 17) + '" class="dc-s">' + (S.press === "inHg" ? "inHg" : "mb") + "</text>" +
+      (change != null && Math.abs(change) >= 0.1 ? '<text x="' + C + '" y="' + (C - 12) + '" class="dc-s">' + (change > 0 ? "▲" : "▼") + "</text>" : "") + "</svg>";
+  }
+  function sunArc(sr, ss, now) {
+    var W = 140, Hh = 70, x0 = 12, x1 = W - 12, y0 = 60, top = 12;
+    var f = sr && ss ? (now - sr) / (ss - sr) : null;
+    var px = function (q) { return x0 + (x1 - x0) * q; }, py = function (q) { return y0 - (y0 - top) * Math.sin(Math.PI * q); };
+    var path = "M" + x0 + " " + y0 + " " + Array.apply(null, Array(25)).map(function (_, i) { var q = i / 24; return "L" + px(q).toFixed(1) + " " + py(q).toFixed(1); }).join(" ");
+    var done = f != null && f > 0 ? "M" + x0 + " " + y0 + " " + Array.apply(null, Array(25)).map(function (_, i) { var q = Math.min(f, 1) * i / 24; return "L" + px(q).toFixed(1) + " " + py(q).toFixed(1); }).join(" ") : "";
+    var sun = f != null && f >= 0 && f <= 1 ? '<circle cx="' + px(f).toFixed(1) + '" cy="' + py(f).toFixed(1) + '" r="6" class="sa-sun"/>' : "";
+    return '<svg viewBox="0 0 ' + W + " " + Hh + '" class="rn-arc" aria-hidden="true"><path d="' + path + '" class="sa-path"/>' + (done ? '<path d="' + done + '" class="sa-done"/>' : "") +
+      '<line x1="4" y1="' + y0 + '" x2="' + (W - 4) + '" y2="' + y0 + '" class="sa-hz"/>' + sun + "</svg>";
+  }
+  /** The value at time t from Open-Meteo's own hourly blend (yesterday included). */
+  function astroAt(R, key, t) {
+    var h = R.astroH; if (!h || !h.time || !h[key]) return null;
+    var best = null, bd = 5400;
+    h.time.forEach(function (x, i) { var d = Math.abs(x - t); if (d < bd && h[key][i] != null) { bd = d; best = h[key][i]; } });
+    return best;
+  }
   function renderDetails(R, H, Hn) {
-    var a = R.astro, today = R.days[0].date, sr = null, ss = null, dl = null;
+    var now = Date.now() / 1000, ci = R.hours.indexOf(H), out = "";
+    // UV
+    var U_ = R.uv || [], today = R.days[0].date, uvNow = null, restMax = null, restAt = null, tmrMax = null;
+    if (U_.length) {
+      var curr = U_.reduce(function (a, x) { return Math.abs(x.t - 1800 - now) < Math.abs(a.t - 1800 - now) ? x : a; }, U_[0]);
+      uvNow = isDayAt(now) ? curr.uv || 0 : 0;
+      U_.forEach(function (x) {
+        var d = localDate(x.t - 1800);
+        if (d === today && x.t - 1800 > now && x.uv != null && (restMax == null || x.uv > restMax)) { restMax = x.uv; restAt = x.t - 1800; }
+        if (R.days[1] && d === R.days[1].date && x.uv != null) tmrMax = Math.max(tmrMax || 0, x.uv);
+      });
+      var lvl = E.uvLevel(uvNow), say;
+      if (!isDayAt(now)) say = tmrMax != null ? "Tomorrow up to " + uvTxt(tmrMax) + " (" + E.uvLevel(tmrMax).toLowerCase() + ")" : "None until morning";
+      else if (restMax != null && E.uvLevel(restMax) !== lvl && restMax > uvNow) say = "Up to " + uvTxt(restMax) + " around " + hhmm(restAt);
+      else say = lvl + " rest of day";
+      out += rnTile("uv", "UV index", say, '<div class="rn-big">' + lvl + "</div>" + rnBar(Math.min(uvNow, 11) / 11, "uv-grad", uvTxt(uvNow)));
+    }
+    // humidity, compared with this time yesterday
+    if (H.humidity != null) {
+      var y = astroAt(R, "relative_humidity_2m", H.t - 86400), hs;
+      if (y != null) { var dh = H.humidity - y; hs = Math.abs(dh) <= 5 ? "Similar to yesterday" : dh > 0 ? "Higher than yesterday" : "Lower than yesterday"; }
+      else hs = H.humidity >= 90 ? "Very humid" : H.humidity >= 70 ? "Humid" : H.humidity >= 40 ? "Comfortable" : "Dry air";
+      out += rnTile("hum", "Humidity", hs, '<div class="rn-big">' + Math.round(H.humidity) + "%</div>" + rnBar(H.humidity / 100, "hum-bar"));
+    }
+    // wind
+    if (H.wind != null) {
+      var ws = beaufort(H.wind);
+      ws += H.gust != null && H.gust - H.wind >= 10 ? '<span class="rn-sub">Gusts up to ' + fW(H.gust) + "</span>" : "";
+      out += rnTile("wind", "Wind", ws, windDial(H));
+    }
+    // dew point
+    if (H.dew != null) {
+      // how muggy it feels goes by the dew point itself; how close the air is to mist goes by the gap to the temperature
+      var dw = H.dew, gap = H.temp != null ? H.temp - dw : null;
+      var ds = dw < 0 ? "Very low dew point" : dw < 10 ? "Low dew point" : dw < 13 ? "Comfortable" : dw < 16 ? "A little humid" : dw < 18 ? "Muggy" : dw < 21 ? "Very muggy" : "Oppressive";
+      if (gap != null && gap <= 1 && (H.humidity == null || H.humidity >= 94)) ds = "Near the temperature: mist or fog is likely";
+      else if (gap != null) ds += '<span class="rn-sub">' + Math.round(cT(H.temp) - cT(dw)) + "° below the temperature</span>";
+      out += rnTile("dew", "Dew point", ds, '<div class="rn-big">' + fT(dw) + "</div>");
+    }
+    // pressure, with the Met Office's words for how fast it changed over the last 3 hours
+    if (H.pressure != null) {
+      var before = ci >= 3 && R.hours[ci - 3].pressure != null ? R.hours[ci - 3].pressure : astroAt(R, "pressure_msl", H.t - 10800), ch = null, ps;
+      var nowP = H.pressure;
+      if (before != null) {
+        ch = nowP - before;
+        var a = Math.abs(ch), dir = ch > 0 ? "Rising" : "Falling";
+        ps = a < 0.1 ? "Steady" : a <= 1.5 ? dir + " slowly" : a <= 3.5 ? dir : a <= 6 ? dir + " quickly" : dir + " very rapidly";
+      } else ps = nowP < 1000 ? "Low pressure" : nowP > 1020 ? "High pressure" : "Near average";
+      out += rnTile("press", "Pressure", ps, pressGauge(nowP, ch));
+    }
+    // visibility, Met Office bands
+    if (H.vis != null) {
+      var v = H.vis, vs = v < 1000 ? "Very poor: fog" : v < 4000 ? "Poor visibility" : v < 10000 ? "Moderate visibility" : v < 20000 ? "Good visibility" : v < 40000 ? "Very good visibility" : "Excellent visibility";
+      out += rnTile("vis", "Visibility", vs, '<div class="rn-big">' + fD(v) + "</div>" + rnBar((Math.log(Math.max(100, v)) - Math.log(100)) / (Math.log(40000) - Math.log(100)), "vis-bar"));
+    }
+    // sunrise and sunset
+    var a = R.astro, sr = null, ss = null, dl = null;
     if (a && a.time) a.time.forEach(function (t, i) { if (localDate(t + 43200) === today) { sr = a.sunrise[i]; ss = a.sunset[i]; dl = a.daylight_duration ? a.daylight_duration[i] : null; } });
-    var tile = function (label, value, extra) { return '<div class="tile"><span class="t-label">' + label + '</span><span class="t-val">' + value + "</span>" + (extra ? '<span class="t-extra">' + extra + "</span>" : "") + "</div>"; };
-    $("details").innerHTML =
-      tile("Feels like", fT(H.feels)) +
-      tile("Humidity", H.humidity == null ? "–" : Math.round(H.humidity) + "%") +
-      tile("Wind", (H.wind != null ? I.UI.arrow(H.dir) + " " : "") + fW(H.wind), compass(H.dir) ? "from the " + compass(H.dir) : "") +
-      tile("Gusts", fW(H.gust)) +
-      tile("Rain next hour", fP(Hn.pop), Hn.precip >= 0.05 ? fR(Hn.precip) : "") +
-      tile("Cloud", H.cloud == null ? "–" : Math.round(H.cloud) + "%") +
-      tile("Sunrise", sr ? hhmm(sr) : "–") +
-      tile("Sunset", ss ? hhmm(ss) : "–", dl ? Math.floor(dl / 3600) + " h " + Math.round(dl % 3600 / 60) + " min of daylight" : "");
+    if (sr && ss) {
+      var sus = now < sr ? "Sunrise at " + hhmm(sr) : now < ss ? "Sunset at " + hhmm(ss) : "Sun has set";
+      out += rnTile("sun", "Sun", sus + (dl ? '<span class="rn-sub">' + Math.floor(dl / 3600) + " h " + Math.round(dl % 3600 / 60) + " min of daylight</span>" : ""),
+        sunArc(sr, ss, now) + '<div class="rn-times"><span>' + hhmm(sr) + "</span><span>" + hhmm(ss) + "</span></div>");
+    }
+    // cloud
+    if (H.cloud != null) {
+      var c = H.cloud, cs = c < 10 ? "Clear sky" : c < 40 ? "A few clouds" : c < 75 ? "Partly cloudy" : c < 95 ? "Mostly cloudy" : "Overcast";
+      out += rnTile("cloud", "Cloud cover", cs, '<div class="rn-big">' + Math.round(c) + "%</div>" + rnBar(c / 100, "cloud-bar"));
+    }
+    $("details").innerHTML = out;
   }
 
   function drawCharts() {
@@ -896,25 +1037,29 @@
     var R0 = state.result, H0 = R0 && R0.hours.length ? R0.hours[currentIndex(R0.hours)] : null;
     var html =
       '<button type="button" class="btn ghost" id="openPlaces">Places (' + pages().length + ")</button>" +
+      (R0 && R0.hours.length ? '<h3 id="confSec">How sure is it?</h3>' + confidenceHtml(R0, H0) +
+        '<details class="fold" id="jurySec"><summary>The jury <span class="sub">' + juryCount(R0) + "</span></summary><div class=\"fold-body\">" + juryHtml(R0, H0) + "</div></details>" : "") +
       "<h3>Units</h3>" +
+      '<div id="unitBox">' +
       '<div class="unit-row"><span>Temperature</span>' + seg("temp", [["C", "°C"], ["F", "°F"]]) + "</div>" +
       '<div class="unit-row"><span>Wind</span>' + seg("wind", [["mph", "mph"], ["kmh", "km/h"], ["ms", "m/s"], ["kn", "knots"]]) + "</div>" +
       '<div class="unit-row"><span>Rain</span>' + seg("rain", [["mm", "mm"], ["in", "in"]]) + "</div>" +
-      "<h3>Met Office site forecast (optional)</h3>" +
+      '<div class="unit-row"><span>Pressure</span>' + seg("press", [["mb", "mb"], ["inHg", "inHg"]]) + "</div>" +
+      '<div class="unit-row"><span>Distance</span>' + seg("dist", [["mi", "miles"], ["km", "km"]]) + "</div></div>" +
+      "<h3>Your skin type</h3>" +
+      '<p class="note">Used for the burn time under UV and sun.</p>' +
+      '<div id="skinBox">' + skinPicker() + "</div>" +
+      '<details class="fold" id="moSec"' + (focus === "mo" ? " open" : "") + '><summary>Met Office site forecast <span class="sub">' + (S.moKey ? (mo.error ? "last try failed" : "on") : "optional") + "</span></summary><div class=\"fold-body\">" +
       '<p class="note">Get a free key: sign up at datahub.metoffice.gov.uk, subscribe to the free "Site Specific - Global Spot" plan, then copy the API key here. It stays on this device. The app calls it at most once every 45 minutes for each place.</p>' +
       '<input type="password" id="moKey" placeholder="Paste your API key" autocomplete="off" value="' + esc(S.moKey) + '">' +
       (S.moKey ? '<p class="note">' + (mo.error ? "Last try failed: " + esc(mo.error) : mo.lastAt ? "Last answered at " + hhmm(mo.lastAt / 1000) + "." : "Not tried yet.") + " Calls today: " + (mo.day === new Date().toISOString().slice(0, 10) ? mo.count || 0 : 0) + " of 50.</p>" : "") +
-      '<button type="button" class="btn" id="saveSettings">Save</button>' +
-      "<h3>Your skin type</h3>" +
-      '<p class="note">Used for the burn time under UV and sun. Pick the closest match; it saves straight away.</p>' +
-      '<div id="skinBox">' + skinPicker() + "</div>" +
+      '<button type="button" class="btn" id="saveKey">Save key</button></div></details>' +
+      (Native && Native.widgetInfo ? '<details class="fold" id="widgetSec"' + (focus === "widget" ? " open" : "") + '><summary>Home-screen widget <span class="sub" id="widgetSub"></span></summary><div class="fold-body" id="widgetBox"></div></details>' : "") +
       "<h3>App updates</h3>" + '<div id="updates"></div>' +
-      (R0 && R0.hours.length ? '<h3 id="confSec">How sure is it?</h3>' + confidenceHtml(R0, H0) +
-        '<details class="fold" id="jurySec"><summary>The jury <span class="sub">' + juryCount(R0) + "</span></summary><div class=\"fold-body\">" + juryHtml(R0, H0) + "</div></details>" : "") +
-      "<h3>About</h3>" +
+      '<details class="fold" id="aboutSec"><summary>About</summary><div class="fold-body">' +
       '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. " +
       "Confidence comes from how closely the sources agree. The next-2-hours rain uses the five high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name.</p>" +
-      '<p class="note credits">' + credits() + "</p>";
+      '<p class="note credits">' + credits() + "</p></div></details>";
     openSheet("Settings", html, function () {
       updatePanel();
       $("skinBox").addEventListener("click", function (e) {
@@ -927,13 +1072,19 @@
       if (focus === "jury" && $("confSec")) $("sheetContent").scrollTop = $("confSec").offsetTop - $("sheetContent").offsetTop - 10;
       if (focus === "juryOpen" && $("jurySec")) { $("jurySec").open = true; $("sheetContent").scrollTop = $("jurySec").offsetTop - $("sheetContent").offsetTop - 10; }
       $("openPlaces").addEventListener("click", showPlaces);
-      $("saveSettings").addEventListener("click", function () {
-        ["temp", "wind", "rain"].forEach(function (k) { var c = document.querySelector('input[name="' + k + '"]:checked'); if (c) S[k] = c.value; });
+      // units save as soon as they are picked (1.8)
+      $("unitBox").addEventListener("change", function (e) {
+        var c = e.target; if (!c || !c.name) return;
+        S[c.name] = c.value; saveSettings(); render();
+        if (state.result && isFirst(page())) publishWidget(state.result, state.where); // new units on the widget too
+      });
+      $("saveKey").addEventListener("click", function () {
         var key = $("moKey").value.trim(), changed = key !== S.moKey;
         S.moKey = key; saveSettings(); closeSheet();
-        if (state.result && isFirst(page())) publishWidget(state.result, state.where); // new units on the widget too
-        if (changed) { save("sj.mo2", { places: {} }); mem = {}; state.key = null; refresh(true); } else render();
+        if (changed) { save("sj.mo2", { places: {} }); mem = {}; state.key = null; refresh(true); }
       });
+      widgetPanel();
+      if (focus && $(focus + "Sec") && /^(mo|widget)$/.test(focus)) $("sheetContent").scrollTop = $(focus + "Sec").offsetTop - $("sheetContent").offsetTop - 10;
     });
   }
 
@@ -1075,11 +1226,33 @@
       try { Native.widget(JSON.stringify(data)); } catch (e) { /* an older app without the widget */ }
     });
   }
+  /** Settings > Home-screen widget (1.8): when it last updated, and one tap to stop battery saving holding it back. */
+  function widgetPanel() {
+    var box = $("widgetBox"); if (!box || !Native || !Native.widgetInfo) return;
+    var w = {}; try { w = JSON.parse(Native.widgetInfo()) || {}; } catch (e) { w = {}; }
+    var at = w.at ? (localDate(w.at / 1000) === localDate(Date.now() / 1000) ? hhmm(w.at / 1000) : dayShort(w.at / 1000) + " " + hhmm(w.at / 1000)) : "";
+    $("widgetSub").textContent = !w.widgets ? "not added" : w.unrestricted ? "updates in the background" : "needs one tap";
+    box.innerHTML = (!w.widgets ? '<p class="note">To add it, hold a blank part of your home screen, tap Widgets and pick Sky Jury.</p>' :
+        '<p class="note">' + (at ? "Last updated " + at + "." : "Not updated yet.") + " It updates every half hour, even when Sky Jury is closed.</p>") +
+      (w.unrestricted ? '<p class="note"><b>Battery saving: unrestricted.</b> The phone won\'t put Sky Jury to sleep.</p>' :
+        '<p class="note">Samsung phones put apps to sleep to save battery, which can stop the widget updating. Tap below and choose Allow.</p><button type="button" class="btn" id="wUnrestrict">Let it update in the background</button>') +
+      (w.widgets ? ' <button type="button" class="btn ghost" id="wNow">Update widget now</button>' : "");
+    if ($("wUnrestrict")) $("wUnrestrict").addEventListener("click", function () { try { Native.widgetUnrestrict(); } catch (e) { /* older app */ } });
+    if ($("wNow")) $("wNow").addEventListener("click", function () {
+      if (state.result && isFirst(page())) publishWidget(state.result, state.where).then(widgetPanel);
+      else try { Native.widgetRefresh(); } catch (e) { /* older app */ }
+      this.textContent = "Updating…"; this.disabled = true;
+    });
+  }
+  // back from Android's battery question: show the new answer
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && $("widgetBox")) widgetPanel(); });
+
   /** Run unseen by the widget's background job: fetch the first place's forecast, combine it, hand it over. */
   function widgetRun() {
     var pg = pages()[0], done = function () { try { Native.widgetDone(); } catch (e) { /* not in the app */ } };
     if (!pg || !Native) { done(); return; }
     var where = pg.gps ? load("sj.widgetWhere", null) : { lat: pg.lat, lon: pg.lon, name: pg.name, area: pg.area, gps: false };
+    if (pg.gps && (!where || where.lat == null)) { var lc = load("sj.cache", null); if (lc && lc.key === "gps" && lc.where) where = lc.where; } // app not opened since 1.7: use the last forecast's place
     if (!where || where.lat == null) { done(); return; }
     fetchAll(where).then(function (c) {
       c.key = pg.key;
