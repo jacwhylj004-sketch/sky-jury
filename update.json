@@ -1,8 +1,8 @@
 {
-    "build":  6,
-    "name":  "1.6.0",
+    "build":  7,
+    "name":  "1.7.0",
     "shell":  2,
-    "notes":  "More of the picture at the top and a slimmer hourly strip. New card order: hourly, next 2 hours, temperature graph, right now, UV and sun, 5 days. Data credits moved to Settings \u003e About. In Settings, How sure is it? comes first and the jury folds open.",
+    "notes":  "Getting ready for the home-screen widget, which comes with the 1.7.0 app file on Google Drive.",
     "files":  [
                   {
                       "path":  "index.html",
@@ -16,13 +16,13 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "b2a20e37fd99690e7941dc2c204363a0bf6284485a2cb0066aba209b4cc2c2b3",
+                      "sha256":  "88a464f1f8a13a0e13acd325e43dd2c0252b3f31a8c6d9cf5a460e0709c899b3",
                       "size":  1395
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "c4535693e8163f19253a965532991f09c37dfc49dd27a29767fcb32814b5c120",
-                      "size":  338
+                      "sha256":  "b5eb9eae2ea905790044ba8061b1cd870973d4a76608b5ddf81170206f2164d1",
+                      "size":  175
                   },
                   {
                       "path":  "css/style.css",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "5e51fcf3fe7a02cd6aa71719568d9323221b05081149cbf738d3901f5574b3d1",
-                      "size":  71041
+                      "sha256":  "7aade606ada9c3c765c5984ec4315b58f70b3b7bb6bc1272d2bb836b2d9028d0",
+                      "size":  76805
                   },
                   {
                       "path":  "js/chart.js",

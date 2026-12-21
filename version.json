@@ -1,6 +1,6 @@
 {
-    "build":  6,
-    "name":  "1.6.0",
-    "notes":  "More of the picture at the top and a slimmer hourly strip. New card order: hourly, next 2 hours, temperature graph, right now, UV and sun, 5 days. Data credits moved to Settings \u003e About. In Settings, How sure is it? comes first and the jury folds open.",
+    "build":  7,
+    "name":  "1.7.0",
+    "notes":  "Getting ready for the home-screen widget, which comes with the 1.7.0 app file on Google Drive.",
     "shell":  2
 }

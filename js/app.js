@@ -291,6 +291,7 @@
       if (where.gps && !where.name) placeName(where.lat, where.lon).then(function (n) {
         if (!n) return;
         if (mem.gps) mem.gps.where.name = n;
+        var ww = load("sj.widgetWhere", null); if (ww && ww.gps && near(ww, where, 3)) { ww.name = n; save("sj.widgetWhere", ww); }
         var l = load("sj.cache", null); if (l && l.key === "gps") { l.where.name = n; save("sj.cache", l); }
         if (state.key === "gps" && state.where) { state.where.name = n; drawPlace(); }
       });
@@ -299,8 +300,10 @@
     }).then(function (c) {
       c.key = pg.key;
       mem[pg.key] = c;
-      try { peek(pg.key, build(c.raw), c.where); } catch (e) { /* peek is only a nicety */ }
+      var Rb = null;
+      try { Rb = build(c.raw); peek(pg.key, Rb, c.where); } catch (e) { /* peek is only a nicety */ }
       save("sj.cache", c);
+      if (Rb && isFirst(pg)) { save("sj.widgetWhere", c.where); publishWidget(Rb, c.where); }
       if (my !== token) return; // the page changed while this one loaded
       apply(c); state.offline = false;
       render();
@@ -424,6 +427,19 @@
     $("placeDots").innerHTML = n > 1 ? pages().map(function (p, i) { return '<i class="' + (i === S.page ? "on" : "") + (p.gps ? " gps" : "") + '"></i>'; }).join("") : "";
   }
 
+  /** The weather now: the next-2-hours models are the most up to date, so if they say it is raining or snowing now, that wins. */
+  function nowCode(R, H) {
+    var code = H.code, N0 = R.nowcast && R.nowcast.steps[0];
+    if (N0 && N0.chance >= 50 && N0.rate >= 0.2 && ["dry", "fog"].indexOf(E.group(code)) >= 0) {
+      code = N0.snow >= 0.5 ? (N0.rate < 0.5 ? 71 : N0.rate < 4 ? 73 : 75) : (N0.rate < 0.5 ? 61 : N0.rate < 4 ? 63 : 65);
+    }
+    return code;
+  }
+  function nowTemp(R, ci) {
+    var H = R.hours[ci], Hn = R.hours[ci + 1] || H, f = Math.min(1, Math.max(0, (Date.now() / 1000 - H.t) / 3600));
+    return H.temp + (Hn.temp - H.temp) * f;
+  }
+
   function render() {
     drawPlace();
     var R = state.result;
@@ -438,14 +454,9 @@
       return;
     }
     var hours = R.hours, ci = currentIndex(hours), H = hours[ci], Hn = hours[ci + 1] || H;
-    var now = Date.now() / 1000, f = Math.min(1, Math.max(0, (now - H.t) / 3600));
-    var temp = H.temp + (Hn.temp - H.temp) * f;
+    var now = Date.now() / 1000, temp = nowTemp(R, ci);
     var today = R.days[0], day = isDayAt(now);
-    // the next-2-hours models are the most up to date: if they say it is raining or snowing now, show that
-    var code = H.code, N0 = R.nowcast && R.nowcast.steps[0];
-    if (N0 && N0.chance >= 50 && N0.rate >= 0.2 && ["dry", "fog"].indexOf(E.group(code)) >= 0) {
-      code = N0.snow >= 0.5 ? (N0.rate < 0.5 ? 71 : N0.rate < 4 ? 73 : 75) : (N0.rate < 0.5 ? 61 : N0.rate < 4 ? 63 : 65);
-    }
+    var code = nowCode(R, H);
     setSky({ code: code, wind: H.wind });
     var age = Math.round((Date.now() - state.fetchedAt) / 60000);
     var status = state.error ? '<div class="warn">' + esc(state.offline || age > 60 ? state.error + ". Showing the forecast from " + hhmm(state.fetchedAt / 1000) + "." : state.error + ".") + "</div>" : "";
@@ -455,7 +466,7 @@
       '<div class="hero-temp">' + fT(temp) + "</div>" +
       '<div class="hero-words">' + esc(I.words(code, day)) + "</div>" +
       '<div class="hero-hilo"><span>↑' + fT(today.max) + " / ↓" + fT(today.min) + "</span><span>Feels like " + fT(H.feels) + "</span></div>" +
-      '<div class="hero-foot"><button type="button" class="conf-btn" id="confBtn" aria-label="' + H.confLabel + ' confidence: see the jury in Settings">' + confBadge(H.confLabel) + '</button><span class="sub">Updated ' + hhmm(state.fetchedAt / 1000) + "</span></div>";
+      '<div class="hero-foot"><button type="button" class="conf-btn" id="confBtn" aria-label="' + H.confLabel + ' confidence: see how sure it is in Settings">' + confBadge(H.confLabel) + '</button><span class="sub">Updated ' + hhmm(state.fetchedAt / 1000) + "</span></div>";
 
     $("summary").textContent = summary(R, ci);
     renderStrip(R, ci, temp);
@@ -920,6 +931,7 @@
         ["temp", "wind", "rain"].forEach(function (k) { var c = document.querySelector('input[name="' + k + '"]:checked'); if (c) S[k] = c.value; });
         var key = $("moKey").value.trim(), changed = key !== S.moKey;
         S.moKey = key; saveSettings(); closeSheet();
+        if (state.result && isFirst(page())) publishWidget(state.result, state.where); // new units on the widget too
         if (changed) { save("sj.mo2", { places: {} }); mem = {}; state.key = null; refresh(true); } else render();
       });
     });
@@ -1004,6 +1016,80 @@
     if ($("sheet").hidden) render();
   }, 5 * 60000);
   window.SJApp = { back: function () { if (!$("sheet").hidden) { closeSheet(); return true; } return false; } };
+
+  // ---------- home-screen widget (1.7) ----------
+  // The Android app keeps a widget like the phone's own weather widget. The pages work out what it shows and draw its
+  // pictures; the app lays them out. It shows the first place: where you are, or your first saved place.
+  function isFirst(pg) { var f = pages()[0]; return !!(pg && f && pg.key === f.key); }
+  var WSTYLE = "<style>.i-sun{fill:#ffd54a}.i-ray line{stroke:#ffd54a;stroke-width:2.5;stroke-linecap:round}.i-moon{fill:#e9eef9}" +
+    ".i-cloud{fill:#f6f8fb}.i-cloud.dark{fill:#c9d2dd}.i-rain{stroke:#8fd0ff;stroke-width:2.5;stroke-linecap:round}" +
+    ".i-drizzle{stroke:#8fd0ff;stroke-width:2;stroke-linecap:round;stroke-dasharray:2 3}.i-snow{fill:#ffffff}.i-bolt{fill:#ffd54a}" +
+    ".i-fog line{stroke:#eef2f7;stroke-width:3;stroke-linecap:round}</style>";
+  /** One weather picture as a PNG (base64), with a soft shadow so it stands out on any wallpaper. */
+  function iconPng(code, day, px) {
+    return new Promise(function (resolve) {
+      var svg = I.icon(code, day, px).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ').replace('aria-hidden="true">', 'aria-hidden="true">' + WSTYLE);
+      var img = new Image();
+      img.onload = function () {
+        var cv = document.createElement("canvas"); cv.width = px; cv.height = px;
+        var g = cv.getContext("2d");
+        g.shadowColor = "rgba(0, 0, 0, 0.25)"; g.shadowBlur = px * 0.05; g.shadowOffsetY = px * 0.02;
+        g.drawImage(img, px * 0.04, px * 0.02, px * 0.92, px * 0.92);
+        try { resolve(cv.toDataURL("image/png").split(",")[1]); } catch (e) { resolve(""); }
+      };
+      img.onerror = function () { resolve(""); };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    });
+  }
+  /** A few words for the widget, like "Rain expected tomorrow". */
+  function widgetLine(R, ci) {
+    var next = R.hours.slice(ci, ci + 48), cur = next[0], today = localDate(Date.now() / 1000);
+    var kind = function (H) { var g = E.group(H.code); return g === "snow" ? "Snow" : g === "thunder" ? "Thunderstorms" : "Rain"; };
+    if (cur.pop >= 50) {
+      var dry = next.find(function (H) { return H.pop < 40; });
+      return dry ? kind(cur) + " until " + hhmm(dry.t) + (localDate(dry.t) !== today ? " tomorrow" : "") : kind(cur) + " for the next 2 days";
+    }
+    var wet = next.find(function (H) { return H.pop >= 50; });
+    if (wet) {
+      var d = localDate(wet.t);
+      return kind(wet) + " expected " + (d === today ? "from " + hhmm(wet.t) : d === localDate(Date.now() / 1000 + 86400) ? "tomorrow" : "on " + fmt({ weekday: "long" }).format(new Date(wet.t * 1000)));
+    }
+    var cold = next.slice(0, 24).reduce(function (a, H) { return H.temp < a.temp ? H : a; }, next[0]);
+    return cold.temp <= 0.5 ? "Frost expected" : "No rain expected";
+  }
+  var WDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+  function publishWidget(R, where) {
+    if (!Native || !Native.widget || !R || !R.hours.length || !R.days.length) return Promise.resolve();
+    var ci = currentIndex(R.hours), H = R.hours[ci], now = Date.now() / 1000, day = isDayAt(now, R.astro), code = nowCode(R, H), temp = nowTemp(R, ci);
+    var days = R.days.slice(0, 4);
+    var jobs = [iconPng(code, day, 168)]
+      .concat(days.map(function (d) { return iconPng(d.code, true, 72); }))
+      .concat(days.map(function (d) { return d.nightCode != null ? iconPng(d.nightCode, false, 72) : Promise.resolve(""); }));
+    return Promise.all(jobs).then(function (p) {
+      var place = (where && where.name) || "Where you are", line = widgetLine(R, ci);
+      var data = {
+        v: 1, temp: fT(temp), conf: H.confLabel, line: line, place: place, icon: p[0], at: Date.now(),
+        spoken: place + ", " + fT(temp) + ", " + I.words(code, day) + ", " + H.confLabel.toLowerCase() + " confidence. " + line + ".",
+        days: days.map(function (d, i) { return { name: WDAY.format(new Date(dateOf(d.date) * 1000)), hi: fT(d.max), lo: fT(d.min), dayIcon: p[1 + i], nightIcon: p[1 + days.length + i] }; })
+      };
+      try { Native.widget(JSON.stringify(data)); } catch (e) { /* an older app without the widget */ }
+    });
+  }
+  /** Run unseen by the widget's background job: fetch the first place's forecast, combine it, hand it over. */
+  function widgetRun() {
+    var pg = pages()[0], done = function () { try { Native.widgetDone(); } catch (e) { /* not in the app */ } };
+    if (!pg || !Native) { done(); return; }
+    var where = pg.gps ? load("sj.widgetWhere", null) : { lat: pg.lat, lon: pg.lon, name: pg.name, area: pg.area, gps: false };
+    if (!where || where.lat == null) { done(); return; }
+    fetchAll(where).then(function (c) {
+      c.key = pg.key;
+      var R = build(c.raw);
+      try { peek(pg.key, R, c.where); } catch (e) { /* only a nicety */ }
+      var l = load("sj.cache", null); if (!l || l.key === pg.key) save("sj.cache", c); // the app opens with it straight away
+      return publishWidget(R, where);
+    }).catch(function () { /* no internet: keep what the widget shows */ }).then(done);
+  }
+  if (/[?&]widget=1/.test(location.search)) { widgetRun(); return; }
 
   // first paint from the last forecast, then update
   SKY.start($("sky"));
