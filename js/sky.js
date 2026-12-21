@@ -48,7 +48,7 @@
   // ---------- state ----------
   var cv, ctx, W = 0, H = 0, DPR = 1, hz = 0, crest = 0, u = 1, wide = false;
   var scene = null, pal = P.clearDay;
-  var L = {}, cloudSprites = [], cirrusSprites = [], fogSprite, leafSprites = [], noise = null, fade = null;
+  var L = {}, cloudSprites = [], cirrusSprites = [], fogSprite, leafSprites = [], canopy = [], noise = null, fade = null;
   var clouds = [], cirrus = [], drops = [], flakes = [], stars = [], meteor = null, flash = 0, nextFlash = 0, bolt = null;
   var ripples = [], splashes = [], smoke = [], smokeT = 0, birds = null, birdWait = 4, leaves = [], blades = [], shimmer = [];
   var walker = null;
@@ -110,7 +110,7 @@
     shoreH = { a: H * 0.004, f: 17 / W, p: rnd() * 6.28 };
     spot = {
       animal: W * (wide ? 0.44 : 0.74),
-      tree: W * (wide ? 0.505 : 0.92),
+      tree: W * (wide ? 0.64 : 0.92),
       cottage: W * (wide ? 0.08 : 0.11),
       light: W * (wide ? 0.3 : 0.5),
       shoreEnd: W * (wide ? 0.32 : 0.44),
@@ -182,7 +182,7 @@
         var nx = x / o.scale / o.stretch + sx, ny = y / o.scale + sy;
         var wx = nx, wy = ny;
         if (warp) { wx += warp * (fbm(nx * 0.55 + 3.1, ny * 0.55 - 1.7, 3) - 0.5) * 2; wy += warp * (fbm(nx * 0.55 - 4.3, ny * 0.55 + 2.9, 3) - 0.5) * 2; }
-        var dens = shape(wx, wy, 5) * 0.65 + e * 0.6 - o.th;
+        var dens = shape(wx, wy, o.oct || 5) * 0.65 + e * 0.6 - o.th;
         var a = clamp(dens / o.soft, 0, 1) * clamp(e / 0.15, 0, 1); // fades out before the edge of where cloud may be
         if (a <= 0) { d[k + 3] = 0; continue; }
         // how much cloud lies between this point and the sun
@@ -261,7 +261,7 @@
       g.fillStyle = lit; g.fillRect(0, 0, W, hz);
     }
     // painted cloud texture across the sky: a wispy, dappled patch on fair days, a full textured deck when grey
-    var cc = cloudCols(), half = DPR >= 2 ? 1.25 : 1.5, tw = Math.ceil(W / half), th = Math.ceil((hz + 10) / half), tex = null; // 1.8: finer than before (was 2)
+    var cc = cloudCols(), half = DPR >= 2 ? 1 : 1.25, tw = Math.ceil(W / half), th = Math.ceil((hz + 10) / half), tex = null; // 1.8: finer than before (was 2)
     if (scene.clouds >= 6 || scene.fog) {
       tex = noiseClouds({ w: tw, h: th, scale: 70 / half * u, stretch: 2.2, th: scene.kind === "storm" ? 0.05 : 0.18, soft: 0.35, alpha: scene.fog ? 0.7 : 0.95, cols: cc, seed: 3, amb: skyAmb(), absorb: scene.kind === "storm" ? 6 : 4,
         lx: (spot.sunX / W - 0.5) * 0.6, ly: -1,
@@ -305,6 +305,8 @@
     mottle(g, hz + 1, bottom, function (x, y) { var p = clamp((y - hz) / (bottom - hz), 0.02, 1); return [x / (90 * p + 12) / u, (y - hz) / (2.2 * p + 0.5) / u]; },
       [scene.night ? "8,16,40" : shade(wa[1], -0.35).replace(/^rgb\(|\)$/g, ""), scene.night ? "120,140,190" : "255,255,255"], scene.night ? 0.2 : 0.22, 4);
     // distant hazy hills: a long low coast on the left and islands on the right
+    var hills = hiLayer(), mainG = g;
+    g = hills.g; // 1.9: the hills go on their own layer so the lake can mirror them
     function row(yb, amp, f, ph, col, from, to) {
       g.fillStyle = col; g.beginPath(); g.moveTo(from, hz + 1);
       for (var xx = from; xx <= to; xx += 3) {
@@ -318,6 +320,23 @@
     row(hz, H * 0.028, 9 / W, 4.1, farCol, W * 0.66, W * 1.08);
     row(hz, H * 0.012, 20 / W, 2.2, mix(pal.far, haze, 0.45), W * (wide ? 0.18 : 0.33), W * (wide ? 0.27 : 0.45));
     row(hz, H * 0.016, 11 / W, 0.4, mix(pal.far, haze, 0.5), -W * 0.05, W * 0.3);
+    // light on the hills from above, haze thickening towards their feet
+    g.globalCompositeOperation = "source-atop";
+    var hl = g.createLinearGradient(0, hz - H * 0.035, 0, hz);
+    hl.addColorStop(0, rgba("#ffffff", scene.night ? 0.02 : 0.1)); hl.addColorStop(1, rgba(haze, 0.35));
+    g.fillStyle = hl; g.fillRect(0, hz - H * 0.05, W, H * 0.05 + 1);
+    g.globalCompositeOperation = "source-over";
+    g = mainG;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(hills.c, 0, 0);
+    // their reflection in the lake: upside down, squashed, blurred and faint, broken up by the ripples drawn later
+    if (!scene.fog) {
+      var kk = 0.7;
+      g.save(); g.beginPath(); g.rect(0, hz * DPR, W * DPR, H * 0.06 * DPR); g.clip();
+      g.globalAlpha = scene.rain ? 0.12 : 0.22; g.filter = "blur(" + (1.2 * DPR) + "px)";
+      g.setTransform(1, 0, 0, -kk, 0, hz * DPR * (1 + kk)); g.drawImage(hills.c, 0, 0);
+      g.restore(); g.filter = "none"; g.globalAlpha = 1;
+    }
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
     // the far shore's reflection and the haze over it
     g.fillStyle = rgba(haze, 0.25); g.fillRect(0, hz, W, 2);
     var hg = g.createLinearGradient(0, hz - H * 0.04, 0, hz + 6);
@@ -336,7 +355,52 @@
     spot.lamp = [lx, top - 2.3 * s];
     g.fillStyle = rgba(scene.night ? "#9aa6bd" : "#ffffff", 0.14); g.fillRect(lx - tw * 0.8, ly + 1, tw * 1.6, th * 0.6);
     grain(g, 0, hz - H * 0.05, W, bottom - hz + H * 0.05, 0.015);
-    L.far = o.c;
+    L.far = o.c; L.farBand = [hz - H * 0.1, crest + H * 0.07]; // below that the land covers the lake
+  }
+
+  /**
+   * 1.9: the far shore as real countryside: fields of slightly different greens (a few of straw or bare earth), each
+   * with its own crop texture, edged by dark hedgerows with trees along them, and a few small woods. Worked out pixel
+   * by pixel at the screen's own resolution, in rows that follow the hill's shape and get narrower towards the top.
+   */
+  function fields(g, sl, snow, night) {
+    makePerm();
+    var top = Math.floor(hz - H * 0.07), x1 = Math.ceil(spot.shoreEnd) + 2, w = Math.ceil(x1 * DPR), h = Math.ceil((sl - top) * DPR);
+    if (w < 2 || h < 2) return;
+    var c = layer(w, h), cg = c.getContext("2d"), img = cg.createImageData(w, h), d = img.data;
+    var A = col3(rgb(pal.shore[0]).join(",")), B = col3(rgb(pal.shore[1]).join(","));
+    var hedgeC = col3(shade(pal.shore[1], snow ? -0.4 : -0.38).replace(/^rgb\(|\)$/g, ""));
+    var nx = wide ? 7 : 5, ny = 5, cellW = x1 / nx, hw = 0.75 * Math.max(1, u), k = 0;
+    var tones = snow ? [[0, 0], [0.04, 0], [-0.04, 0], [0.02, 0]] : night ? [[0, 0], [0.05, 0], [-0.05, 0], [0.03, 0.02]] :
+      [[0, 0], [0.1, 0.05], [-0.09, 0], [0.15, 0.12], [-0.14, -0.02], [0.2, 0.3], [0.06, 0.18], [-0.04, 0.34], [0.04, -0.03]]; // [lighter, warmer]
+    var ys = [];
+    for (var px = 0; px < w; px++) ys[px] = yShore(px / DPR);
+    for (var py = 0; py < h; py++) for (px = 0; px < w; px++, k += 4) {
+      var x = px / DPR, y = top + py / DPR, yt = ys[px];
+      if (y < yt - 1) { d[k + 3] = 0; continue; }
+      var depth = Math.max(4, sl - yt), v = clamp((y - yt) / depth, 0, 1), vv = Math.pow(v, 0.75), uu = x / x1;
+      var fx = uu * nx + (fbm(uu * 3 + 1.7, vv * 2.2, 3) - 0.5) * 0.9, cx = Math.floor(fx);
+      var fy = vv * ny + (fbm(uu * 2.3 + 8.1, vv * 3.1, 3) - 0.5) * 0.7 + hash(cx, 3) * 0.6, cy = Math.floor(fy);
+      var cellH = depth / ny * (0.75 * Math.pow(Math.max(v, 0.05), -0.25)), ex = Math.min(fx - cx, cx + 1 - fx) * cellW, ey = Math.min(fy - cy, cy + 1 - fy) * cellH;
+      var r = hash(cx * 7 + 3, cy * 13 + 5), tree = fbm(x * 0.22 / u, y * 0.32 / u, 3), edge = Math.min(ex, ey);
+      var width = hw * (tree > 0.68 ? 1 + (tree - 0.68) * 26 : 0.7); // trees along the hedges
+      var C, lit = 1 - v * 0.16 + (fbm(x * 0.05 / u, y * 0.12 / u, 3) - 0.5) * 0.16;
+      if (r < 0.09 && !snow) { // a small wood: bumpy dark canopy
+        var bump = fbm(x * 0.6 / u, y * 0.9 / u, 4);
+        C = [hedgeC[0] * (0.8 + bump * 0.6), hedgeC[1] * (0.8 + bump * 0.6), hedgeC[2] * (0.8 + bump * 0.6)];
+      } else if (edge < width) {
+        var sh = tree > 0.68 ? 0.85 + (fbm(x * 0.9 / u, y * 0.9 / u, 2) - 0.5) * 0.5 : 1;
+        C = [hedgeC[0] * sh, hedgeC[1] * sh, hedgeC[2] * sh];
+      } else {
+        var t = tones[Math.floor(r * tones.length)], base = [A[0] + (B[0] - A[0]) * v, A[1] + (B[1] - A[1]) * v, A[2] + (B[2] - A[2]) * v];
+        var f = lit * (1 + t[0] + (fbm(x * 0.7 / u, y * 1.4 / u, 2) - 0.5) * 0.06); // a little texture inside each field
+        C = [base[0] * f + t[1] * 60, base[1] * f + t[1] * 40, base[2] * f - t[1] * 10];
+        if (edge < width + 1.2 * u && ey < ex && fy - cy < 0.5) C = [C[0] * 0.9, C[1] * 0.9, C[2] * 0.9]; // the hedge's shadow below it
+      }
+      d[k] = clamp(C[0], 0, 255); d[k + 1] = clamp(C[1], 0, 255); d[k + 2] = clamp(C[2], 0, 255); d[k + 3] = 255;
+    }
+    cg.putImageData(img, 0, 0);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, top * DPR); g.restore();
   }
 
   function paintLand() {
@@ -351,27 +415,9 @@
     sg.addColorStop(0, pal.shore[0]); sg.addColorStop(1, pal.shore[1]);
     g.fillStyle = sg; g.fill();
     g.clip();
-    seed = 71;
-    var bands = 5, hedge = shade(pal.shore[1], snow ? -0.2 : -0.3), span = sl - hz + H * 0.04;
-    for (i = 1; i <= bands; i++) {
-      var off = i * span / (bands + 1);
-      g.fillStyle = i % 2 ? rgba("#ffffff", snow ? 0.1 : 0.08) : rgba("#2a3a10", 0.06);
-      g.beginPath();
-      for (x = 0; x <= spot.shoreEnd; x += 4) g.lineTo(x, yShore(x) + off);
-      for (x = spot.shoreEnd; x >= 0; x -= 4) g.lineTo(x, yShore(x) + off - span / (bands + 1));
-      g.closePath(); g.fill();
-      g.strokeStyle = hedge; g.lineWidth = 1.4 * u; g.setLineDash([1.8 * u, 1.2 * u]); g.beginPath();
-      for (x = 0; x <= spot.shoreEnd; x += 4) { var hy = yShore(x) + off; if (x) g.lineTo(x, hy); else g.moveTo(x, hy); }
-      g.stroke(); g.setLineDash([]);
-    }
-    for (i = 0; i < 9; i++) {
-      x = spot.shoreEnd * (0.18 + rnd() * 0.72); var ty = yShore(x) + 1 + rnd() * (sl - yShore(x)) * 0.6, ts = (0.6 + rnd() * 0.4) * u;
-      g.fillStyle = shade(pal.shore[1], -0.4); g.fillRect(x - 0.7 * ts, ty - 6 * ts, 1.4 * ts, 6 * ts);
-      g.fillStyle = shade(pal.shore[1], -0.2); g.beginPath(); g.ellipse(x, ty - 8 * ts, 4.5 * ts, 5.5 * ts, 0, 0, 6.283); g.fill();
-      g.fillStyle = snow ? "rgba(255,255,255,.7)" : rgba("#ffffff", 0.14); g.beginPath(); g.ellipse(x - 1.3 * ts, ty - 10 * ts, 2.6 * ts, 2.1 * ts, 0, 0, 6.283); g.fill();
-    }
+    fields(g, sl, snow, night); // 1.9: a patchwork of fields, hedgerows and hedgerow trees instead of plain stripes
     // the cottage
-    var cx = spot.cottage, cy = yShore(cx) + 4 * u, cw = 20 * u, ch = 10 * u;
+    var cx = spot.cottage, cy = yShore(cx) + 15 * u, cw = 20 * u, ch = 10 * u;
     var wall = night ? "#6f6a68" : snow ? "#ece6dc" : "#f2ebdc", roof = night ? "#3b2c2a" : "#8a5644";
     g.fillStyle = wall; g.fillRect(cx - cw / 2, cy - ch, cw, ch);
     g.fillStyle = "rgba(0,0,0,.12)"; g.fillRect(cx + cw * 0.25, cy - ch, cw * 0.25, ch);
@@ -408,7 +454,7 @@
       h.fillStyle = dg; h.beginPath(); h.ellipse(mx + r * 0.3, my + r * 0.16, r * 0.8, r * 0.16, 0, 0, 6.283); h.fill();
     });
     // 1.8: patches of lighter and darker grass that shrink into the distance, as in a real meadow
-    mottle(h, crest - 4, Math.min(H, crest + H * 0.36), function (x, y) { var d = Math.max(8, y - hz) / u; return [(x - W / 2) / d * 1.6, 2600 / d / Math.sqrt(H / u) + 50]; }, // true perspective: patches shrink towards the horizon
+    mottle(h, crest - 4, Math.min(H, crest + H * 0.36), function (x, y) { var d = Math.max(8, y - hz) / u; return [(x - W / 2) / d * 1.6, 1.6 * 0.9 * H / u / d + 50]; }, // ground-plane perspective (1.9: no longer stretched into rays): patches flatten and shrink towards the horizon
       [night ? "6,18,14" : snow ? "120,140,170" : "34,80,40", night ? "90,120,110" : snow ? "255,255,255" : "236,250,170"], night ? 0.35 : 0.42, 5);
     // fine grass texture: many thin short strokes at the screen's own resolution
     seed = 83;
@@ -494,22 +540,23 @@
       g.lineWidth = bb[4] * s; g.beginPath(); g.moveTo(tx + bb[0] * s, tyy + bb[1] * s); g.quadraticCurveTo(tx + bb[2] * 0.4 * s, tyy + (bb[1] + bb[3]) * 0.55 * s, tx + bb[2] * s, tyy + bb[3] * s); g.stroke();
     });
     spot.canopy = [tx, tyy - 66 * s];
-    L.land = o.c;
+    L.land = o.c; L.landBand = [Math.min(hz - H * 0.1, crest - 140 * u), H];
   }
 
   var spriteCache = {};
   function makeCloudSprites() {
-    var cc = cloudCols(), key = cc.join("|"), fair = scene.kind === "clear" || scene.kind === "cloud"; // billowy heaps in fair weather, softer in rain
+    var cc = cloudCols(), fair = scene.kind === "clear" || scene.kind === "cloud"; // billowy heaps in fair weather, softer in rain
+    var q = clamp(DPR * 0.52, 1, 1.35), key = cc.join("|") + "|" + q; // 1.9: sprites up to 1.35 times finer on sharp screens
     if (!spriteCache[key]) {
       spriteCache[key] = [0, 1, 2, 3].map(function (k) {
-        return noiseClouds({ w: 520, h: 272, scale: 60, stretch: 1.5, th: 0.42, soft: fair ? 0.24 : 0.32, alpha: 1, cols: cc, seed: 11 + k * 5, billow: fair, absorb: fair ? 2.2 : 3.5, base: fair ? 0.3 : 0.2, warp: 0.45, amb: skyAmb(),
+        return noiseClouds({ w: Math.round(520 * q), h: Math.round(272 * q), scale: 60 * q, oct: q > 1.25 ? 6 : 5, stretch: 1.5, th: 0.42, soft: fair ? 0.24 : 0.32, alpha: 1, cols: cc, seed: 11 + k * 5, billow: fair, absorb: fair ? 2.2 : 3.5, base: fair ? 0.3 : 0.2, warp: 0.45, amb: skyAmb(),
           env: function (a, b) { // a rounded heap with a flatter base, kept inside the picture
             var ex = (a - 0.5) / 0.44, ey = b < 0.68 ? (b - 0.68) / 0.6 : (b - 0.68) / 0.2;
             return clamp(1 - Math.sqrt(ex * ex + ey * ey), 0, 1) * 1.3;
           } });
       });
       spriteCache[key + "c"] = [0, 1].map(function (k) {
-        return noiseClouds({ w: 480, h: 128, scale: 25.6, stretch: 4, th: 0.5, soft: 0.25, alpha: scene.night ? 0.5 : 0.8, cols: [cc[0], cc[0], cc[1]], seed: 31 + k * 3, absorb: 1, warp: 0.9,
+        return noiseClouds({ w: Math.round(480 * q), h: Math.round(128 * q), scale: 25.6 * q, stretch: 4, th: 0.5, soft: 0.25, alpha: scene.night ? 0.5 : 0.8, cols: [cc[0], cc[0], cc[1]], seed: 31 + k * 3, absorb: 1, warp: 0.9,
           env: function (a, b) { var ex = (a - 0.5) / 0.47, ey = (b - 0.5) / 0.42; return clamp(1 - (ex * ex + ey * ey), 0, 1); } });
       });
     }
@@ -523,17 +570,32 @@
     seed = 5;
     var dark = shade(pal.grass[1], scene.night ? -0.3 : -0.35), midc = shade(pal.grass[1], -0.1), lightc = shade(pal.grass[0], -0.05);
     if (scene.kind === "snow") { dark = scene.night ? "#2c3a34" : "#3d5a48"; midc = scene.night ? "#3a4a42" : "#557a5e"; lightc = scene.night ? "#4c5c54" : "#6e9474"; }
-    leafSprites = [[dark, midc], [midc, lightc]].map(function (cols, k) {
-      var sz = Math.round(44 * u * DPR), c = layer(sz, sz), g = c.getContext("2d"), r = sz / 2;
-      for (var i = 0; i < 70; i++) {
-        var a = rnd() * 6.283, d = Math.sqrt(rnd()) * r * 0.74, x = r + Math.cos(a) * d, y = r + Math.sin(a) * d * 0.8;
-        var upper = y < r; g.fillStyle = upper && k ? cols[1] : cols[upper ? 1 : 0];
-        g.globalAlpha = 0.9; g.beginPath(); g.ellipse(x, y, r * 0.13, r * 0.08, a, 0, 6.283); g.fill();
+    // 1.9: fuller clusters of many small leaves, lit from above on the sun's side, darker underneath and inside
+    var deep = shade(pal.grass[1], scene.night ? -0.45 : -0.5), hi = shade(pal.grass[0], scene.night ? -0.1 : 0.12);
+    if (scene.kind === "snow") { deep = scene.night ? "#1f2a26" : "#2e4638"; hi = scene.night ? "#56665e" : "#83a688"; }
+    var tones4 = [[deep, dark, midc, lightc], [dark, midc, lightc, hi]];
+    leafSprites = [0, 1].map(function (k) {
+      var sz = Math.round(48 * u * DPR), c = layer(sz, sz), g = c.getContext("2d"), r = sz / 2, cols = tones4[k];
+      g.fillStyle = cols[0]; g.globalAlpha = 0.55; // a soft dark core so the cluster has volume
+      g.beginPath(); g.ellipse(r, r * 1.05, r * 0.6, r * 0.5, 0, 0, 6.283); g.fill();
+      for (var i = 0; i < 240; i++) {
+        var a = rnd() * 6.283, dd = Math.sqrt(rnd()), d = dd * r * 0.78, x = r + Math.cos(a) * d, y = r + Math.sin(a) * d * 0.82;
+        var light = clamp(0.55 - (y - r) / r * 0.55 - (x - r) / r * 0.2 + (rnd() - 0.5) * 0.5 + (dd > 0.75 ? 0.12 : -0.1), 0, 0.999);
+        g.fillStyle = cols[Math.floor(light * 4)]; g.globalAlpha = 0.92;
+        var lr = r * (0.06 + rnd() * 0.05);
+        g.beginPath(); g.ellipse(x, y, lr, lr * 0.55, a + rnd(), 0, 6.283); g.fill();
       }
       g.globalAlpha = 1;
       if (scene.kind === "snow") { g.fillStyle = "rgba(255,255,255,.85)"; for (var j = 0; j < 9; j++) { g.beginPath(); g.ellipse(r + (rnd() - 0.5) * r, r * 0.45 + rnd() * r * 0.2, r * 0.22, r * 0.08, 0, 0, 6.283); g.fill(); } }
       return c;
     });
+    // where the clusters sit in the crown: back and lower ones in shade first, then the lit ones in front
+    canopy = [];
+    for (var q = 0; q < 22; q++) {
+      var aa = rnd() * 6.283, rd = Math.sqrt(rnd()), sn = Math.sin(aa), cy2 = sn * rd * 26 - 10, cx2 = Math.cos(aa) * rd * 36 * (1 - 0.3 * Math.max(0, -sn) * rd); // a rounded dome
+      canopy.push([cx2, cy2, cy2 < -4 || q > 15 ? 1 : 0, 0.75 + rnd() * 0.4]);
+    }
+    canopy.sort(function (a, b) { return a[2] - b[2] || b[1] - a[1]; });
   }
 
   // ---------- moving things ----------
@@ -762,9 +824,9 @@
     if (!spot.canopy) return;
     var ts = t / 1000, cx = spot.canopy[0], cy = spot.canopy[1], wf = scene.wind / 60;
     var sway = still ? 0 : Math.sin(ts * (0.9 + wf)) * (1 + wf * 4) * u;
-    var sz = 44 * u, clusters = [[-26, 4, 0], [24, 2, 0], [-6, 12, 0], [-14, -14, 1], [16, -16, 1], [0, -28, 1], [-28, -6, 1], [28, -4, 1], [2, -6, 1], [-12, 6, 1], [14, 8, 1]];
+    var clusters = canopy;
     for (var i = 0; i < clusters.length; i++) {
-      var c = clusters[i], k = (1 + Math.abs(c[1]) / 30) * (c[2] ? 1 : 0.7), dx = sway * k + (still ? 0 : Math.sin(ts * 2.3 + i) * 0.6 * u * (1 + wf));
+      var c = clusters[i], sz = 40 * u * c[3], k = (1 + Math.abs(c[1]) / 30) * (c[2] ? 1 : 0.7), dx = sway * k + (still ? 0 : Math.sin(ts * 2.3 + i) * 0.6 * u * (1 + wf));
       g.drawImage(leafSprites[c[2]], cx + c[0] * u - sz / 2 + dx, cy + c[1] * u - sz / 2, sz, sz);
     }
     // leaves blown off in a strong wind
@@ -783,7 +845,9 @@
     raf = 0;
     if (!running) return;
     var dt = Math.min(0.1, (t - last) / 1000 || 0.016);
-    if (!still && t - last < 30) { raf = requestAnimationFrame(frame); return; } // about 30 pictures a second is plenty
+    // 1.9: up to 60 pictures a second (Jac asked for smooth 60); on a 120 Hz screen every other refresh is skipped.
+    // If the phone cannot keep up, it simply draws as many as it can: nothing is drawn in less detail.
+    if (!still && t - last < 1000 / 60 - 3) { raf = requestAnimationFrame(frame); return; }
     last = t;
     var g = ctx, ts = t / 1000;
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -827,9 +891,9 @@
     g.globalAlpha = 1;
     drawBirds(g, t, dt);
 
-    g.drawImage(L.far, 0, 0, W, H);
+    band(g, L.far, L.farBand);
     drawWater(g, t, dt);
-    g.drawImage(L.land, 0, 0, W, H);
+    band(g, L.land, L.landBand);
     drawSmoke(g, dt);
     drawBlades(g, t);
     drawCanopy(g, t, dt);
@@ -910,6 +974,12 @@
       else { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = fade.a; g.drawImage(fade.img, 0, 0); g.globalAlpha = 1; }
     }
     if (!still) raf = requestAnimationFrame(frame);
+  }
+  /** 1.9: copies only the rows of a still layer that have anything in them (less to copy, so more pictures a second). */
+  function band(g, img, b) {
+    var y0 = Math.max(0, Math.floor((b ? b[0] : 0) * DPR)), y1 = Math.min(img.height, Math.ceil((b ? b[1] : H) * DPR));
+    if (y1 <= y0) return;
+    g.drawImage(img, 0, y0, img.width, y1 - y0, 0, y0 / DPR, W, (y1 - y0) / DPR);
   }
   function strokeBolt(g) {
     g.beginPath();

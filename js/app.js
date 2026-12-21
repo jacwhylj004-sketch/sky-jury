@@ -111,6 +111,12 @@
     return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) +
       "&hourly=" + M.VARS.join(",") + "&models=" + ids + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh");
   }
+  // 1.9: ensemble means (Google WeatherNext 3, ECMWF, ECMWF AIFS, MOGREPS-UK, DWD ICON) in one extra request.
+  function ensemble(lat, lon) {
+    var ids = M.ENSEMBLE.map(function (m) { return m.id; }).join(",");
+    return getJSON("https://ensemble-api.open-meteo.com/v1/ensemble?" + ll(lat, lon) +
+      "&hourly=" + M.ENS_VARS.join(",") + "&models=" + ids + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh");
+  }
   // Sunrise, sunset, UV, and yesterday's figures (Open-Meteo's own best blend; one small request). Yesterday's humidity
   // and pressure (1.8) give the Right now tiles "Similar to yesterday" and the pressure trend just after midnight.
   function astro(lat, lon) {
@@ -243,6 +249,7 @@
   function build(raw) {
     var om = E.fromOpenMeteo(raw.om);
     var members = om.members.slice();
+    if (raw.ens && !raw.ens.error) members = members.concat(E.fromEnsemble(raw.ens, om.grid));
     if (raw.metno) members.push(E.fromMetNo(raw.metno, om.grid));
     var placeMo = null;
     if (raw.mo) { var mo = E.fromMetOffice(raw.mo, om.grid); members.push(mo); placeMo = mo.place; }
@@ -258,9 +265,10 @@
 
   function fetchAll(where) {
     return Promise.all([openMeteo(where.lat, where.lon), astro(where.lat, where.lon).catch(function () { return null; }), metno(where.lat, where.lon), metOffice(where.lat, where.lon),
-      minutely(where.lat, where.lon).catch(function () { return null; }), cams(where.lat, where.lon).catch(function () { return null; })]).then(function (r) {
+      minutely(where.lat, where.lon).catch(function () { return null; }), cams(where.lat, where.lon).catch(function () { return null; }),
+      ensemble(where.lat, where.lon).catch(function () { return null; })]).then(function (r) {
       if (r[0] && r[0].error) throw new Error(r[0].reason || "Open-Meteo refused the request");
-      return { at: Date.now(), m15At: Date.now(), where: where, raw: { om: r[0], astro: r[1], metno: r[2], mo: r[3], m15: r[4], cams: r[5] } };
+      return { at: Date.now(), m15At: Date.now(), where: where, raw: { om: r[0], astro: r[1], metno: r[2], mo: r[3], m15: r[4], cams: r[5], ens: r[6] } };
     });
   }
 
@@ -588,7 +596,7 @@
     cloud: '<path d="M4.6 12.6h7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7-.4A2.6 2.6 0 0 0 4.6 12.6z"/>'
   };
   function rnTile(key, label, say, fig, wide) {
-    return '<div class="rn glass' + (wide ? " rn-wide" : "") + '"><div class="rn-head"><svg viewBox="0 0 16 16" aria-hidden="true">' + RN_ICON[key] + "</svg>" + label + "</div>" +
+    return '<div class="rn glass rn-' + key + (wide ? " rn-wide" : "") + '"><div class="rn-head"><svg viewBox="0 0 16 16" aria-hidden="true">' + RN_ICON[key] + "</svg>" + label + "</div>" +
       '<div class="rn-say">' + say + '</div><div class="rn-fig">' + fig + "</div></div>";
   }
   function rnBar(frac, cls, mark) {
@@ -890,7 +898,7 @@
 
   function juryCount(R) { return R.members.filter(function (m) { return m.ok; }).length + " of " + M.all.length + " answered"; }
   function credits() {
-    return 'Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0), from ECMWF, the Met Office, DWD, Météo-France, KNMI, DMI, NOAA, Environment Canada, JMA, CMA and others. ' +
+    return 'Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0), from ECMWF, Google DeepMind, the Met Office, DWD, Météo-France, KNMI, DMI, MeteoSwiss, GeoSphere Austria, CHMI, NOAA, Environment Canada, JMA, CMA and others. ' +
       "UV also from the Copernicus Atmosphere Monitoring Service (CAMS)." +
       (Native ? ' Post-processed forecast from <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway</a> (CC BY 4.0).' : "") +
       (S.moKey ? " Contains Met Office data." : "") +
@@ -1213,9 +1221,9 @@
     if (!Native || !Native.widget || !R || !R.hours.length || !R.days.length) return Promise.resolve();
     var ci = currentIndex(R.hours), H = R.hours[ci], now = Date.now() / 1000, day = isDayAt(now, R.astro), code = nowCode(R, H), temp = nowTemp(R, ci);
     var days = R.days.slice(0, 4);
-    var jobs = [iconPng(code, day, 168)]
-      .concat(days.map(function (d) { return iconPng(d.code, true, 72); }))
-      .concat(days.map(function (d) { return d.nightCode != null ? iconPng(d.nightCode, false, 72) : Promise.resolve(""); }));
+    var jobs = [iconPng(code, day, 240)]
+      .concat(days.map(function (d) { return iconPng(d.code, true, 96); }))
+      .concat(days.map(function (d) { return d.nightCode != null ? iconPng(d.nightCode, false, 96) : Promise.resolve(""); }));
     return Promise.all(jobs).then(function (p) {
       var place = (where && where.name) || "Where you are", line = widgetLine(R, ci);
       var data = {

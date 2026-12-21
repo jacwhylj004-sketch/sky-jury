@@ -1,13 +1,13 @@
 {
-    "build":  8,
-    "name":  "1.8.0",
+    "build":  9,
+    "name":  "1.9.0",
     "shell":  2,
-    "notes":  "New Right now tiles, a more realistic picture and a tidier Settings. For a widget that updates in the background, install the 1.8.0 app file from Google Drive once.",
+    "notes":  "Tablet layout fixed sideways, a more lifelike picture and better animals.",
     "files":  [
                   {
                       "path":  "index.html",
-                      "sha256":  "daf58ba1656feb7fba3ef920fcee584a98d7aeb635197c2ff4cb26c1eacc81f1",
-                      "size":  3787
+                      "sha256":  "728e7f6cc604e9bdf635c5efbae5a934ae24e9376b3f259128da7603b5cb7e10",
+                      "size":  3823
                   },
                   {
                       "path":  "manifest.webmanifest",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "4d5a04c44c35b1afb9f32ecc20d5fadef20d5de9866b9b5ada0b25012a48cf5e",
+                      "sha256":  "d3ec90c3c9e20ff27697acb81a942af3c82e278c0657d0ffe5a27d6525136b1e",
                       "size":  1395
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "e55a1be8067937dc350cf6a9a819c4fb264cc9512f65e8a1725e3d5e1d41e1e6",
-                      "size":  245
+                      "sha256":  "9fab977cbbfcda730d091f3028d8a5dcbfdd1eb987d54b39fd6a2ca43b05f735",
+                      "size":  154
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "b1912a4e29d6a4d30bd9e16a8391e39a29ddce80596afd483332c29d7347968e",
-                      "size":  25790
+                      "sha256":  "594bb57bdebd9fdbf6ce53c3c1648ecc818ccb0eeff42023a123cb227b709ab9",
+                      "size":  27106
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -46,13 +46,13 @@
                   },
                   {
                       "path":  "js/animals.js",
-                      "sha256":  "1140cf32add2623d1c50d8466e2f84271cd37c7704d74d361bcdac38b0f5ae53",
-                      "size":  12598
+                      "sha256":  "6fba45974888ea3591b15953f65ac3b9a20f6365754575ddbb925f2ae047d1b2",
+                      "size":  39061
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "10de5aed6120d4c7b3748ab63ea1e9e6f483138ad25db59896ccbf566862b3d7",
-                      "size":  92015
+                      "sha256":  "ed753565edb117d0767621ebb0dc966f79650ec1f7897d06ded7f4b081eb8955",
+                      "size":  92701
                   },
                   {
                       "path":  "js/chart.js",
@@ -61,8 +61,8 @@
                   },
                   {
                       "path":  "js/engine.js",
-                      "sha256":  "3079ac4b2c2e65a611692268e7327615a6b7df782b3507c1fe5239dff0a7e35b",
-                      "size":  29118
+                      "sha256":  "63f136f9beeea7a48b616a3dc70cf074ce4cc2f49ab190b5988b5f77d63a2dfc",
+                      "size":  30091
                   },
                   {
                       "path":  "js/icons.js",
@@ -71,13 +71,13 @@
                   },
                   {
                       "path":  "js/models.js",
-                      "sha256":  "5ed1edcd7ba6c7db4651fb09fc63b67583c3d2b9fb5e9d18c94ac6f47246ed0f",
-                      "size":  6476
+                      "sha256":  "7d688d7f1e34734ceb6ede5fc7f97377004a7e5af84cc992afc0a7d0a6020747",
+                      "size":  9713
                   },
                   {
                       "path":  "js/sky.js",
-                      "sha256":  "3d28559ac447ef931ce7faf27f90fc5e4e5f5bc3835a4799794cdcf2b1909254",
-                      "size":  64826
+                      "sha256":  "5f6e8452f1b31e7c437d71889d01aca6385ebccce5e2717f104e5c0afb00b25b",
+                      "size":  70268
                   },
                   {
                       "path":  "js/update.js",

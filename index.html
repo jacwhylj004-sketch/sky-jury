@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1f62c9" id="themeColor">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://api.bigdatacloud.net https://data.hub.api.metoffice.gov.uk https://api.met.no; manifest-src 'self'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://ensemble-api.open-meteo.com https://api.bigdatacloud.net https://data.hub.api.metoffice.gov.uk https://api.met.no; manifest-src 'self'; worker-src 'self'">
 <title>Sky Jury</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -46,14 +46,14 @@
       <div class="card-head chart-gap"><h2>Chance of rain</h2></div>
       <div id="rainChart" class="chart chart-short"></div>
     </section>
+    <section class="card glass o-uv" id="uvCard">
+      <div class="card-head"><h2>UV and sun</h2></div>
+      <div id="uv"></div>
+    </section>
   </div>
   <div class="col">
     <section class="o-details" aria-label="Right now">
       <div id="details" class="rn-grid"></div>
-    </section>
-    <section class="card glass o-uv" id="uvCard">
-      <div class="card-head"><h2>UV and sun</h2></div>
-      <div id="uv"></div>
     </section>
     <section class="card glass o-daily">
       <div class="card-head"><h2>5-day forecast</h2></div>

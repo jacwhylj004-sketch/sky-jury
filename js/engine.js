@@ -146,6 +146,28 @@
     return idx;
   }
 
+  /**
+   * 1.9: Open-Meteo's ensemble means (models.js ENSEMBLE), lined up hour by hour with the main forecast's hours.
+   * They carry no rain, rain chance or weather picture, so they never vote on those.
+   */
+  function fromEnsemble(json, grid) {
+    var h = (json && json.hourly) || {}, times = h.time || [], idx = indexOf(grid);
+    return Models.ENSEMBLE.map(function (m) {
+      var d = blank(grid), any = false;
+      Models.ENS_VARS.forEach(function (v) {
+        var arr = h[v + "_" + m.id];
+        if (!arr) return;
+        for (var k = 0; k < times.length; k++) {
+          var i = idx[times[k]];
+          if (i == null || arr[k] == null || isNaN(arr[k])) continue;
+          d[v][i] = arr[k];
+          if (v === "temperature_2m") any = true;
+        }
+      });
+      return { meta: m, d: d, ok: any };
+    });
+  }
+
   var METNO_CODES = { clearsky: 0, fair: 1, partlycloudy: 2, cloudy: 3, fog: 45,
     lightrainshowers: 80, rainshowers: 81, heavyrainshowers: 82, lightrain: 61, rain: 63, heavyrain: 65,
     lightsleet: 71, sleet: 73, heavysleet: 75, lightsleetshowers: 85, sleetshowers: 85, heavysleetshowers: 86,
@@ -231,6 +253,7 @@
     var w = meta.weight;
     if (meta.hiRes && lead <= 48) w *= 1.25;
     if (meta.ai && lead > 72) w *= 1.1;
+    if (meta.ens) w *= lead <= 72 ? 0.7 : lead <= 168 ? 1.25 : 1.5; // 1.9: ensemble means win after about day 3
     return w / Math.sqrt(famCount);
   }
 
@@ -514,7 +537,7 @@
   }
 
   var api = { robust: robust, wmedian: wmedian, circularMean: circularMean, group: group, consensusCode: consensusCode,
-    fromOpenMeteo: fromOpenMeteo, fromMetNo: fromMetNo, fromMetOffice: fromMetOffice, metnoCode: metnoCode,
+    fromOpenMeteo: fromOpenMeteo, fromEnsemble: fromEnsemble, fromMetNo: fromMetNo, fromMetOffice: fromMetOffice, metnoCode: metnoCode,
     consensus: consensus, label: label, dayFormatter: dayFormatter, picture: picture,
     nowcast: nowcast, intensity: intensity, uvBlend: uvBlend, uvLevel: uvLevel, burnMinutes: burnMinutes };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SJEngine = api;

@@ -1,6 +1,6 @@
 {
-    "build":  8,
-    "name":  "1.8.0",
-    "notes":  "New Right now tiles, a more realistic picture and a tidier Settings. For a widget that updates in the background, install the 1.8.0 app file from Google Drive once.",
+    "build":  9,
+    "name":  "1.9.0",
+    "notes":  "Tablet layout fixed sideways, a more lifelike picture and better animals.",
     "shell":  2
 }
