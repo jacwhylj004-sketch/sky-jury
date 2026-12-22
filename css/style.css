@@ -62,6 +62,7 @@ body {
 }
 svg { shape-rendering: geometricPrecision; } /* 1.9: the pictures, dials and gauges drawn with full anti-aliasing */
 body.noscroll { overflow: hidden; }
+html.devfont body { font-family: "SJ Device", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; } /* the phone's chosen font style */
 button { font: inherit; color: inherit; }
 h2 { font-size: 14px; font-weight: 600; margin: 0 0 10px; color: var(--text-2); letter-spacing: 0.02em; }
 h3 { font-size: 16px; margin: 22px 0 8px; }
@@ -226,40 +227,46 @@ a { color: var(--accent); }
 /* right now (1.8): square see-through tiles, each with a picture, like the phone's own weather app */
 .rn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-items: stretch; justify-items: stretch; } /* 1.9: tiles in a row are as tall as the tallest one */
 @media (min-width: 820px) { .rn-grid { gap: 14px; } }
-.rn { border-radius: 24px; padding: 14px 15px 15px; display: flex; flex-direction: column; min-width: 0; aspect-ratio: 1 / 1.1; } /* grows if its words need more room */
-.rn-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); line-height: 1.2; }
-.rn-head svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.rn-say { margin-top: 8px; font-size: 15px; line-height: 1.3; font-weight: 500; }
-.rn-sub { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 400; color: var(--text-2); }
+.rn { border-radius: 24px; padding: 14px 15px 15px; display: flex; flex-direction: column; min-width: 0; aspect-ratio: 1 / 1.2; } /* grows if its words need more room */
+.rn-head { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 400; color: var(--text); opacity: 0.92; line-height: 1.2; }
+.rn-head svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rn-say { margin-top: 10px; font-size: 16.5px; line-height: 1.3; font-weight: 400; }
+.rn-sub { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--text-2); }
 .rn-fig { margin-top: auto; padding-top: 8px; min-height: 0; }
-.rn-big { font-size: 34px; font-weight: 500; letter-spacing: -0.5px; line-height: 1.05; margin-bottom: 10px; }
-.rn-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.22); }
-.rn-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
-.hum-bar .rn-fill { background: linear-gradient(90deg, #c8f3ff, #5cc8f5); }
-.cloud-bar .rn-fill { background: linear-gradient(90deg, #e9eef4, #b9c6d4); }
-.vis-bar .rn-fill { background: linear-gradient(90deg, #a9b6c6, #e8f3ff); }
-.uv-grad { background: linear-gradient(90deg, #4cc46a 0%, #9ccc3a 14%, #f4d03f 30%, #f39c3c 52%, #e5533d 74%, #a35ad8 100%); }
-.rn-mark { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #fff; color: #1b2433; font-size: 11px; font-weight: 700;
+.rn-big { font-size: 34px; font-weight: 600; letter-spacing: -0.4px; line-height: 1.05; margin-bottom: 10px; }
+.rn-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(8, 18, 38, 0.28); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
+.rn-track, .rn-fill { position: absolute; inset: 0; border-radius: 5px; }
+.rn-track { opacity: 0.38; }
+.rn-fill { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.rn-tick { position: absolute; top: 2px; bottom: 2px; width: 1px; margin-left: -0.5px; background: rgba(255, 255, 255, 0.45); }
+.rn-knob { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #fff; border: 3.5px solid #fff; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.rn-ends { display: flex; justify-content: space-between; margin-top: 9px; font-size: 11.5px; color: var(--text-2); line-height: 1; }
+.rn-mark { position: absolute; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: #fff; border: 3px solid #fff; box-sizing: border-box; color: #1b2433; font-size: 11px; font-weight: 700;
   display: flex; align-items: center; justify-content: center; text-shadow: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
-.rn-dial { display: block; width: 100%; max-width: 112px; margin: 0 auto; overflow: visible; }
-.rn-dial .tk { stroke: rgba(255, 255, 255, 0.45); stroke-width: 0.8; }
-.rn-dial .tk-b { stroke: #fff; stroke-width: 1.4; }
-.rn-dial .dl { fill: rgba(255, 255, 255, 0.85); font-size: 9px; font-weight: 600; text-anchor: middle; }
-.rn-dial .dl-n { fill: #ff7a6b; }
-.rn-dial .dial-hub { fill: rgba(255, 255, 255, 0.14); stroke: rgba(255, 255, 255, 0.85); stroke-width: 1.6; }
+.rn-dial { display: block; width: 100%; max-width: 142px; margin: 0 auto; overflow: visible; }
+.rn-dial .tk { stroke: rgba(255, 255, 255, 0.38); stroke-width: 0.45; }
+.rn-dial .tk-m { stroke: rgba(255, 255, 255, 0.62); stroke-width: 0.7; }
+.rn-dial .tk-b { stroke: #fff; stroke-width: 1.1; }
+.rn-dial .dial-band { fill: none; stroke: rgba(8, 18, 38, 0.26); }
+.rn-dial .dial-in { fill: rgba(8, 18, 38, 0.22); }
+.rn-dial .dial-ring { fill: none; stroke: rgba(255, 255, 255, 0.92); stroke-width: 1.8; }
+.rn-dial .dl { fill: rgba(255, 255, 255, 0.9); font-size: 8px; font-weight: 600; text-anchor: middle; }
+.rn-dial .dl-n, .rn-dial .dl-tri { fill: #ff5a4e; }
 .rn-dial .dc-v { fill: #fff; font-size: 17px; font-weight: 600; text-anchor: middle; }
-.rn-dial .dc-s { fill: rgba(255, 255, 255, 0.82); font-size: 8.5px; text-anchor: middle; }
-.rn-dial .w-shaft { stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
-.rn-dial .w-head { fill: #fff; }
-.rn-dial .w-tail { fill: rgba(255, 255, 255, 0.55); }
-.rn-dial .pg-track { fill: none; stroke: rgba(255, 255, 255, 0.2); stroke-width: 9; stroke-linecap: round; }
-.rn-dial .pg-fill { fill: none; stroke: rgba(255, 255, 255, 0.9); stroke-width: 9; stroke-linecap: round; }
-.rn-dial .pg-dot { fill: #fff; stroke: rgba(0, 0, 0, 0.18); stroke-width: 1; }
+.rn-dial .dc-s { fill: rgba(255, 255, 255, 0.85); font-size: 8.5px; text-anchor: middle; }
+.rn-dial .dc-trend { font-size: 7.5px; }
+.rn-dial .dc-e { fill: rgba(255, 255, 255, 0.7); font-size: 7px; text-anchor: middle; }
+.rn-dial .w-head { stroke: #fff; stroke-width: 0.8; stroke-linejoin: round; }
+.rn-dial .w-tail { fill: rgba(255, 255, 255, 0.8); }
+.rn-dial .pg-track { fill: none; stroke: rgba(8, 18, 38, 0.3); stroke-width: 11; }
+.rn-dial .pg-fill { opacity: 0.95; }
+.rn-dial .pg-dot { fill: #fff; stroke-width: 2.6; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35)); }
 .rn-arc { display: block; width: 100%; overflow: visible; }
 .rn-arc .sa-path { fill: none; stroke: rgba(255, 255, 255, 0.45); stroke-width: 1.5; stroke-dasharray: 3 4; }
-.rn-arc .sa-done { fill: none; stroke: #ffd54a; stroke-width: 2; }
+.rn-arc .sa-done { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.rn-arc .sa-end { fill: rgba(255, 255, 255, 0.75); }
 .rn-arc .sa-hz { stroke: rgba(255, 255, 255, 0.5); stroke-width: 1; }
-.rn-arc .sa-sun { fill: #ffd54a; stroke: #fff6c8; stroke-width: 2; }
+.rn-arc .sa-sun { fill: #ffd54a; stroke: #fff6c8; stroke-width: 1.6; }
 .rn-times { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
 /* three tiles across (tablet sideways): the sun tile takes two places so the last row is full, and the dials shrink to fit */
 .o-details { container-type: inline-size; }
@@ -268,7 +275,8 @@ a { color: var(--accent); }
   .rn { aspect-ratio: auto; min-height: 180px; } /* every tile in a row the same height */
   .rn-sun { grid-column: span 2; }
   .rn-sun .rn-fig { width: 100%; max-width: 170px; align-self: center; }
-  .rn-dial { max-width: 96px; }
+  .rn-dial { max-width: 118px; }
+  .rn-big { font-size: 28px; } /* so "24.9 miles" stays on one line in these narrower tiles */
 }
 .o-details .rn { color: var(--text); }
 

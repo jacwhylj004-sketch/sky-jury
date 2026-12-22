@@ -73,6 +73,11 @@
       if (o.ccw) { nx = -nx; ny = -ny; }
       for (var j = 0; j < d * 4; j++) {
         var f = rnd(); x = lerp(m[0], q[0], f); y = lerp(m[1], q[1], f); a = dir(x, y); l = o.edge * (0.5 + rnd() * 0.7);
+        if (LIVE && rnd() < (o.live == null ? 0.32 : o.live) * (ny < 0.25 ? 1 : 0.35)) { // 1.11: this hair moves in the wind
+          var lc = css(ramp(o.cols, Math.round((y - b[1]) / h * 4) / 4), [0.9, 1.05, 1.18][Math.floor(rnd() * 3)]);
+          liveHair(x - nx * 0.6, y - ny * 0.6, (nx * 0.55 + Math.cos(a) * 0.8) * l * 1.08 + nx * 0.6, (ny * 0.55 + Math.sin(a) * 0.8) * l * 1.08 + ny * 0.6, [[0, 1, lc, (o.w || 0.4) * 1.1]], o.stiff || 1);
+          continue;
+        }
         g.strokeStyle = css(ramp(o.cols, (y - b[1]) / h), 0.85 + rnd() * 0.3); g.lineWidth = (o.w || 0.4) * 1.1;
         g.beginPath(); g.moveTo(x - nx * 0.6, y - ny * 0.6); g.lineTo(x + (nx * 0.55 + Math.cos(a) * 0.8) * l, y + (ny * 0.55 + Math.sin(a) * 0.8) * l); g.stroke();
       }
@@ -113,13 +118,55 @@
       p = parts[name] = { b: b, c: document.createElement("canvas") };
       p.c.width = Math.ceil((b[2] - b[0]) * K); p.c.height = Math.ceil((b[3] - b[1]) * K);
       var g = p.c.getContext("2d"); g.setTransform(K, 0, 0, K, -b[0] * K, -b[1] * K);
-      sd = 7919 + name.length * 131 + name.charCodeAt(0) * 17; paint(g); form(p.c, g, b);
+      sd = 7919 + name.length * 131 + name.charCodeAt(0) * 17;
+      LIVE = []; paint(g); form(p.c, g, b);
+      p.live = groupLive(LIVE); LIVE = null;
     }
     return p;
   }
+  /*
+   * 1.11: hair, feathers, wool and spines that move in the wind. While a part is painted, some of the hairs on its
+   * outline (mostly the ones on top, where the wind catches them) are kept back and drawn afresh in every picture,
+   * bent the way the wind blows (left to right, as the clouds go) and fluttering faster and further as it gets
+   * stronger. There is always a little movement, even in a calm. WIND is set by the walker before each picture.
+   */
+  var LIVE = null, WIND = { f: 0.2, gust: 1, t: 0 };
+  function liveHair(x, y, dx, dy, segs, stiff) {
+    LIVE.push({ x: x, y: y, a: Math.atan2(dy, dx), l: Math.hypot(dx, dy), ph: rnd() * 6.283, k: stiff, segs: segs });
+  }
+  function groupLive(list) {
+    if (!list || !list.length) return null;
+    var groups = {}, order = [];
+    list.forEach(function (h, i) {
+      h.segs.forEach(function (sg) {
+        var key = sg[2] + "|" + sg[3].toFixed(2);
+        if (!groups[key]) { groups[key] = { c: sg[2], w: sg[3], list: [] }; order.push(key); }
+        groups[key].list.push([i, sg[0], sg[1]]);
+      });
+    });
+    return { hairs: list, groups: order.map(function (k) { return groups[k]; }), ex: new Float32Array(list.length), ey: new Float32Array(list.length) };
+  }
+  function drawLive(g, lv) {
+    var w = WIND, t = w.t, bend = (0.12 + w.f * 0.75) * w.gust, fl = (0.1 + w.f * 0.38) * (0.6 + 0.4 * w.gust), sp = 4 + w.f * 9, H = lv.hairs;
+    for (var i = 0; i < H.length; i++) {
+      var h = H[i], a = h.a + (Math.sin(-h.a) * bend + Math.sin(t * sp + h.ph) * fl) * h.k;
+      lv.ex[i] = Math.cos(a) * h.l; lv.ey[i] = Math.sin(a) * h.l;
+    }
+    g.lineCap = "round";
+    lv.groups.forEach(function (gr) {
+      g.strokeStyle = gr.c; g.lineWidth = gr.w; g.beginPath();
+      for (var j = 0; j < gr.list.length; j++) {
+        var e = gr.list[j], hh = H[e[0]];
+        g.moveTo(hh.x + lv.ex[e[0]] * e[1], hh.y + lv.ey[e[0]] * e[1]); g.lineTo(hh.x + lv.ex[e[0]] * e[2], hh.y + lv.ey[e[0]] * e[2]);
+      }
+      g.stroke();
+    });
+  }
   function put(g, p, x, y, rot, sx) {
     g.save(); g.translate(x, y); if (rot) g.rotate(rot); if (sx) g.scale(sx, sx);
-    g.drawImage(p.c, p.b[0], p.b[1], p.c.width / K, p.c.height / K); g.restore();
+    g.drawImage(p.c, p.b[0], p.b[1], p.c.width / K, p.c.height / K);
+    if (p.live) drawLive(g, p.live);
+    g.restore();
   }
   /** A limb through the joints j = [[x, y, half-width], ...], filled with one colour or gradient. */
   function limb(g, j, fill) {
@@ -193,7 +240,7 @@
       var legG = vgrad(g, -16, 0, [red, red, mixc(red, dark, 0.75), dark, dark]), farG = vgrad(g, -16, 0, [deep, deep, mixc(deep, dark, 0.8), dark, dark]);
       var F = { top: -15, w: [2.3, 1.25, 0.95], fill: farG, paw: css(dark, 0.8), pawR: 1.35 }, N = { top: -15, w: [2.7, 1.4, 1.05], fill: legG, paw: css(dark), pawR: 1.5 };
       foreLeg(g, -7.4, step(st, 3.14, 6, 2.4), F); hindLeg(g, 12.2, step(st, 0, 6, 2.4), F);
-      put(g, tail, 17.6, -21.5 - bob, 0.5 + wag);
+      put(g, tail, 17.6, -21.5 - bob, 0.5 + wag - (0.03 + WIND.f * 0.16) * WIND.gust + Math.sin(WIND.t * (2 + WIND.f * 5)) * WIND.f * 0.05);
       hindLeg(g, 14.6, step(st, 3.14, 6, 2.4), N); foreLeg(g, -10.4, step(st, 0, 6, 2.4), N);
       put(g, body, 0, -bob); // the coat hangs over the tops of the legs
       var hy = -32 - bob + (st.walking ? 0 : Math.sin(st.t * 0.6) * 0.5), hr = st.walking ? 0 : Math.sin(st.t * 0.45) * 0.05;
@@ -223,6 +270,10 @@
         list.sort(function (p, q) { return q[1] - p[1]; }); // lower ones first, so the upper wool overlaps them
         curls(c, list);
         glow(c, 2, -9.5, 18, 7, "50,42,40", 0.42); glow(c, -2, -29, 14, 6, "255,252,240", 0.35);
+        if (LIVE) for (i = 0; i < 110; i++) { // 1.11: loose wisps of wool along the top of the fleece that lift in the wind
+          var aa = Math.PI + rnd() * Math.PI, xx = 2 + Math.cos(aa) * 16.4, yy = -21 + Math.sin(aa) * 10.8, ln = 1 + rnd() * 1.4, an = aa + (rnd() - 0.5) * 0.9;
+          liveHair(xx, yy, Math.cos(an) * ln, Math.sin(an) * ln, [[0, 1, css(ramp([woolS, wool, wool], 0.8), [0.95, 1.1, 1.25][Math.floor(rnd() * 3)]), 0.55]], 0.8);
+        }
       });
       var clump = part("clump", [-7, -7, 7, 7], function (c) {
         var list = [];
@@ -345,7 +396,13 @@
         c.lineCap = "round";
         Q.forEach(function (q) { // each quill: dark root, cream middle, dark band, pale tip, leaning back
           var out = Math.atan2((q[1] + 4) / 12, (q[0] - 3) / 13), a = Math.atan2(Math.sin(out) * q[2] * 1.1 - 0.34, Math.cos(out) * q[2] * 1.1 + 0.94) + (rnd() - 0.5) * 0.5, l = 3 + rnd() * 1.6, dx = Math.cos(a) * l, dy = Math.sin(a) * l, f = 0.75 + rnd() * 0.45;
-          [[0, 0.4, base, 0.5], [0.35, 0.78, cream, 0.44], [0.74, 0.92, tip, 0.34], [0.9, 1, cream, 0.2]].forEach(function (s) { c.strokeStyle = css(s[2], f); c.lineWidth = s[3]; c.beginPath(); c.moveTo(q[0] + dx * s[0], q[1] + dy * s[0]); c.lineTo(q[0] + dx * s[1], q[1] + dy * s[1]); c.stroke(); });
+          var QS = [[0, 0.4, base, 0.5], [0.35, 0.78, cream, 0.44], [0.74, 0.92, tip, 0.34], [0.9, 1, cream, 0.2]];
+          if (LIVE && q[2] > 0.82 && rnd() < 0.5) { // 1.11: the outermost spines sway a little in the wind (they are stiff)
+            var fq = [0.75, 0.95, 1.15][Math.floor(rnd() * 3)];
+            liveHair(q[0], q[1], dx, dy, QS.map(function (s) { return [s[0], s[1], css(s[2], fq), s[3]]; }), 0.3);
+            return;
+          }
+          QS.forEach(function (s) { c.strokeStyle = css(s[2], f); c.lineWidth = s[3]; c.beginPath(); c.moveTo(q[0] + dx * s[0], q[1] + dy * s[0]); c.lineTo(q[0] + dx * s[1], q[1] + dy * s[1]); c.stroke(); });;
         });
         glow(c, 5, -4, 14, 5, "10,6,4", 0.45); glow(c, 1, -18, 12, 5, n ? "170,195,255" : "255,240,205", 0.28);
       });
@@ -423,7 +480,8 @@
     } else this.hopT = 0;
     if (t > this.nextBlink) { this.blinkUntil = t + 0.14; this.nextBlink = t + 2.5 + Math.random() * 3; }
   };
-  Walker.prototype.draw = function (g, groundY, scale, t, night) {
+  Walker.prototype.draw = function (g, groundY, scale, t, night, wind) {
+    WIND = wind || { f: 0.2, gust: 1, t: t };
     var gait = GAIT[this.kind], lift = 0, hop = 0;
     if (gait.hop && this.walking) { var p = this.hopT / 0.55; if (p < 1) { lift = Math.sin(Math.PI * p) * 12; hop = Math.sin(Math.PI * p); } }
     // a soft shadow, darkest right under the animal

@@ -82,6 +82,17 @@
       document.documentElement.style.setProperty("--sab", bottom + "px");
     }
   };
+  // the phone's own font style (Samsung: Settings > Display > Font size and style), when the app can find it
+  if (Native && Native.deviceFont) {
+    try {
+      if (String(Native.deviceFont() || "")) {
+        var fst = document.createElement("style");
+        fst.textContent = '@font-face { font-family: "SJ Device"; src: url("/device-font"); font-display: swap; }';
+        document.head.appendChild(fst);
+        document.documentElement.classList.add("devfont");
+      }
+    } catch (e) { /* an older app */ }
+  }
   if (Native && Native.insets) { try { var ins = String(Native.insets()).split(","); window.SJNative.insets(+ins[0] || 0, +ins[1] || 0); } catch (e) { /* older app */ } }
 
   /** Fetch through Android itself (lets the app identify itself and avoids browser limits). */
@@ -376,9 +387,96 @@
     if (a && a.sunrise) a.sunrise.forEach(function (sr, i) { out.push({ t: sr, kind: "sunrise" }); out.push({ t: a.sunset[i], kind: "sunset" }); });
     return out.sort(function (x, y) { return x.t - y.t; });
   }
+  // ---------- 1.11: what kind of place the picture shows ----------
+  // The picture changes with where you are: the height of the ground around you (29 points out to 6 km, from
+  // Open-Meteo's elevation service, where the sea counts as 0 m) says whether you are by the sea, in the hills or
+  // mountains, or on flat land; a short list of well-known UK places (moors, mountains, downs, forests, the Broads,
+  // the Fens, cities and towns) settles the rest. Worked out once per place and kept. By the sea, the real tide
+  // and waves come from Open-Meteo's marine service, refreshed every hour.
+  var REGIONS = [ // [lat, lon, radius km, land]
+    [50.57, -3.92, 17, "moor"], [51.14, -3.64, 15, "moor"], [50.55, -4.62, 9, "moor"], [54.38, -0.89, 22, "moor"], [53.40, -1.80, 18, "moor"],
+    [51.88, -3.43, 20, "moor"], [52.48, -3.78, 14, "moor"], [54.22, -2.15, 25, "dales"], [54.62, -2.45, 14, "dales"],
+    [54.50, -3.10, 28, "mountains"], [53.07, -3.90, 25, "mountains"], [57.08, -3.67, 30, "mountains"], [56.10, -4.60, 18, "mountains"],
+    [56.80, -5.00, 45, "mountains"], [57.50, -5.20, 80, "mountains"], [56.45, -4.10, 30, "mountains"],
+    [50.86, -1.60, 14, "forest"], [51.80, -2.55, 10, "forest"], [55.23, -2.58, 18, "forest"], [52.45, 0.70, 12, "forest"], [53.18, -1.08, 6, "forest"],
+    [52.70, 1.55, 16, "wetland"], [51.12, -2.85, 12, "wetland"], [52.45, 0.10, 30, "flat"], [53.00, -0.20, 18, "flat"],
+    [50.92, -0.60, 30, "downs"], [51.18, -1.88, 24, "downs"], [51.45, -1.55, 20, "downs"], [51.85, -1.85, 28, "downs"], [51.70, -0.80, 22, "downs"], [51.25, 0.60, 22, "downs"]
+  ];
+  var TOWNS = [ // [lat, lon, radius km, "city" | "town"]
+    [51.507, -0.128, 14, "city"], [52.48, -1.90, 9, "city"], [53.48, -2.24, 8, "city"], [53.80, -1.55, 6, "city"], [53.41, -2.98, 6, "city"], [51.45, -2.59, 6, "city"],
+    [53.38, -1.47, 6, "city"], [54.98, -1.61, 6, "city"], [55.86, -4.25, 8, "city"], [55.95, -3.19, 6, "city"], [51.48, -3.18, 5, "city"], [52.95, -1.15, 5, "city"],
+    [52.64, -1.13, 4, "city"], [52.41, -1.51, 5, "city"], [54.60, -5.93, 6, "city"], [57.15, -2.10, 5, "city"], [50.91, -1.40, 4, "city"], [51.45, -0.97, 4, "city"],
+    [51.75, -1.26, 3, "town"], [52.205, 0.12, 3, "town"], [50.72, -3.53, 3, "town"], [51.38, -2.36, 3, "town"], [57.48, -4.22, 3, "town"], [53.96, -1.08, 3, "town"],
+    [52.04, -0.76, 5, "town"], [51.416, -0.75, 3, "town"], [51.069, -1.795, 1.5, "town"], [51.06, -1.31, 2, "town"], [51.27, -1.09, 3, "town"], [51.56, -1.78, 4, "town"], [50.26, -5.05, 2, "town"]
+  ];
+  function ringPts(lat, lon) {
+    var pts = [[lat, lon]], kLat = 1 / 111.2, kLon = 1 / (111.2 * Math.cos(lat * Math.PI / 180));
+    [[1.5, 8], [3, 8], [6, 12]].forEach(function (r) { for (var i = 0; i < r[1]; i++) { var a = i / r[1] * 2 * Math.PI; pts.push([r4(lat + Math.cos(a) * r[0] * kLat), r4(lon + Math.sin(a) * r[0] * kLon)]); } });
+    return pts;
+  }
+  function inCornwall(lat, lon) { return lat < 50.95 && lon < -4.2 || lat < 50.75 && lon < -4.17; }
+  /** Decides the land from the heights around a place (el: centre, 8 at 1.5 km, 8 at 3 km, 12 at 6 km). */
+  function classifyLand(lat, lon, el) {
+    var sea = function (a, b) { var n = 0; for (var i = a; i < b; i++) if (el[i] === 0) n++; return n; };
+    var c = el[0], max = Math.max.apply(null, el), min = Math.min.apply(null, el.filter(function (v) { return v > 0; }).concat([c])), relief = max - min;
+    var corn = inCornwall(lat, lon);
+    // standing on the sand can read 0 m; the Fens also have points at 0 m, but more of them below it, so they are not the coast
+    var below = el.filter(function (v) { return v < 0; }).length;
+    if (sea(1, 29) > below && (sea(1, 9) >= 2 || sea(9, 17) >= 3 || corn && sea(9, 29) >= 2 || c === 0 && sea(1, 29) >= 1)) return c <= (corn ? 45 : 20) ? "beach" : "cliffs";
+    var p = { lat: lat, lon: lon }, i;
+    for (i = 0; i < TOWNS.length; i++) if (distanceKm(p, { lat: TOWNS[i][0], lon: TOWNS[i][1] }) < TOWNS[i][2]) return TOWNS[i][3];
+    for (i = 0; i < REGIONS.length; i++) if (distanceKm(p, { lat: REGIONS[i][0], lon: REGIONS[i][1] }) < REGIONS[i][2]) return REGIONS[i][3];
+    if (c >= 350 || relief >= 400) return "mountains";
+    if (c >= 220) return "moor";
+    if (relief >= 120) return "downs";
+    if (relief < 25 && c < 30) return "flat";
+    return "lake";
+  }
+  var landBusy = {}, seaBusy = {};
+  function landKey(lat, lon) { return "sj.land1:" + lat.toFixed(2) + "," + lon.toFixed(2); }
+  /** The land for a place: from the store if known, else "lake" for now and looked up in the background. */
+  function landFor(lat, lon) {
+    var k = landKey(lat, lon), v = load(k, null);
+    if (v) return v;
+    if (!landBusy[k] && navigator.onLine !== false) {
+      landBusy[k] = true;
+      var pts = ringPts(lat, lon);
+      getJSON("https://api.open-meteo.com/v1/elevation?latitude=" + pts.map(function (q) { return q[0]; }).join(",") + "&longitude=" + pts.map(function (q) { return q[1]; }).join(","))
+        .then(function (j) {
+          if (!j || !j.elevation || j.elevation.length !== pts.length) return;
+          save(k, classifyLand(lat, lon, j.elevation.map(Number)));
+          if (lastSky) setSky(lastSky);
+        }).catch(function () { /* try again next time */ }).then(function () { setTimeout(function () { landBusy[k] = false; }, 600000); });
+    }
+    return "lake";
+  }
+  /** The tide (0 low to 1 high, and whether it is coming in) and the waves now, for a place by the sea. */
+  function seaFor(lat, lon) {
+    var k = "sj.sea1:" + lat.toFixed(2) + "," + lon.toFixed(2), v = load(k, null), now = Date.now() / 1000;
+    if (!(v && now - v.at < 3600) && !seaBusy[k] && navigator.onLine !== false) {
+      seaBusy[k] = true;
+      getJSON("https://marine-api.open-meteo.com/v1/marine?" + ll(lat, lon) + "&hourly=sea_level_height_msl,wave_height,wave_period&past_days=1&forecast_days=2&cell_selection=sea&timeformat=unixtime")
+        .then(function (j) { if (j && j.hourly && j.hourly.time) { save(k, { at: now, h: j.hourly }); if (lastSky) setSky(lastSky); } })
+        .catch(function () { /* the picture uses a middling tide */ }).then(function () { seaBusy[k] = false; });
+    }
+    if (!v || !v.h) return null;
+    var h = v.h, t = h.time, i, n = -1;
+    for (i = 0; i < t.length - 1; i++) if (t[i] <= now && t[i + 1] > now) { n = i; break; }
+    if (n < 0) return null;
+    var f = (now - t[n]) / (t[n + 1] - t[n]), lv = function (a) { return a[n] == null || a[n + 1] == null ? null : a[n] + (a[n + 1] - a[n]) * f; };
+    var cur = lv(h.sea_level_height_msl), lo = Infinity, hi = -Infinity;
+    for (i = Math.max(0, n - 13); i < Math.min(t.length, n + 14); i++) { var s = h.sea_level_height_msl[i]; if (s != null) { lo = Math.min(lo, s); hi = Math.max(hi, s); } }
+    return { tide: cur == null || hi - lo < 0.05 ? null : (cur - lo) / (hi - lo), tideUp: (h.sea_level_height_msl[n + 1] || 0) > (h.sea_level_height_msl[n] || 0), waveH: lv(h.wave_height), waveP: lv(h.wave_period) };
+  }
+  var lastSky = null;
   function setSky(H) {
-    var now = Date.now() / 1000;
-    var col = SKY.set({ code: H.code, phase: phaseAt(now), sunUp: isDayAt(now), wind: H.wind || 10 });
+    var now = Date.now() / 1000, w = state.where, o = { code: H.code, phase: phaseAt(now), sunUp: isDayAt(now), wind: H.wind || 10, temp: H.temp };
+    lastSky = H;
+    if (w && w.lat != null) {
+      o.lat = w.lat; o.lon = w.lon; o.land = landFor(w.lat, w.lon);
+      if (o.land === "beach" || o.land === "cliffs") { var sv = seaFor(w.lat, w.lon); if (sv) { o.tide = sv.tide; o.tideUp = sv.tideUp; o.waveH = sv.waveH; o.waveP = sv.waveP; } }
+    }
+    var col = SKY.set(o);
     document.documentElement.style.setProperty("--tint", col.tint);
     $("themeColor").setAttribute("content", col.top);
     document.body.style.backgroundColor = col.bottom;
@@ -469,7 +567,7 @@
     var now = Date.now() / 1000, temp = nowTemp(R, ci);
     var today = R.days[0], day = isDayAt(now);
     var code = nowCode(R, H);
-    setSky({ code: code, wind: H.wind });
+    setSky({ code: code, wind: H.wind, temp: temp });
     var age = Math.round((Date.now() - state.fetchedAt) / 60000);
     var status = state.error ? '<div class="warn">' + esc(state.offline || age > 60 ? state.error + ". Showing the forecast from " + hhmm(state.fetchedAt / 1000) + "." : state.error + ".") + "</div>" : "";
     if (state.where && state.where.note) status += '<div class="warn">' + esc(state.where.note) + ". Using " + esc(state.where.name || "the last place") + ".</div>";
@@ -599,63 +697,121 @@
     return '<div class="rn glass rn-' + key + (wide ? " rn-wide" : "") + '"><div class="rn-head"><svg viewBox="0 0 16 16" aria-hidden="true">' + RN_ICON[key] + "</svg>" + label + "</div>" +
       '<div class="rn-say">' + say + '</div><div class="rn-fig">' + fig + "</div></div>";
   }
-  function rnBar(frac, cls, mark) {
-    var f = Math.max(0, Math.min(1, frac || 0));
-    return '<div class="rn-bar ' + cls + '">' + (mark != null ? '<span class="rn-mark" style="left:' + (f * 100).toFixed(1) + '%">' + mark + "</span>" : '<span class="rn-fill" style="width:' + (f * 100).toFixed(1) + '%"></span>') + "</div>";
+  /** A colour part of the way along a list of [place 0..1, "#rrggbb"] stops. */
+  function stopCol(stops, f) {
+    f = Math.max(0, Math.min(1, f));
+    for (var k = 1; k < stops.length; k++) if (f <= stops[k][0] || k === stops.length - 1) {
+      var a = stops[k - 1], b = stops[k], q = b[0] > a[0] ? Math.max(0, Math.min(1, (f - a[0]) / (b[0] - a[0]))) : 0;
+      var ca = parseInt(a[1].slice(1), 16), cb = parseInt(b[1].slice(1), 16), out = [16, 8, 0].map(function (sh) { var x = ca >> sh & 255, y = cb >> sh & 255; return Math.round(x + (y - x) * q); });
+      return "rgb(" + out.join(",") + ")";
+    }
+    return stops[0][1];
   }
+  function grad(stops) { return "linear-gradient(90deg," + stops.map(function (x) { return x[1] + " " + (x[0] * 100).toFixed(1) + "%"; }).join(",") + ")"; }
+  /** A coloured scale: the whole range faint, filled in brightly up to the value, a knob at the value and words under each end. */
+  function rnBar(frac, stops, ends, mark, ticks) {
+    var f = Math.max(0, Math.min(1, frac || 0)), pc = (f * 100).toFixed(1), g = grad(stops), k = stopCol(stops, f);
+    var tk = (ticks || []).map(function (t) { return '<i class="rn-tick" style="left:' + (t * 100).toFixed(1) + '%"></i>'; }).join("");
+    return '<div class="rn-scale"><div class="rn-bar"><span class="rn-track" style="background:' + g + '"></span><span class="rn-fill" style="background:' + g + ";clip-path:inset(0 " + (100 - f * 100).toFixed(1) + '% 0 0 round 5px)"></span>' + tk +
+      (mark != null ? '<span class="rn-mark" style="left:' + pc + "%;border-color:" + k + '">' + mark + "</span>" : '<span class="rn-knob" style="left:' + pc + "%;border-color:" + k + '"></span>') + "</div>" +
+      (ends ? '<div class="rn-ends"><span>' + ends[0] + "</span><span>" + ends[1] + "</span></div>" : "") + "</div>";
+  }
+  var UV_STOPS = [[0, "#3fbf5f"], [0.18, "#9bcc34"], [0.3, "#f2d03b"], [0.5, "#f59a35"], [0.7, "#e8483a"], [0.86, "#c03a7a"], [1, "#9a5ad8"]];
+  var HUM_STOPS = [[0, "#f3c46b"], [0.3, "#f6e7a6"], [0.45, "#9fe8c8"], [0.65, "#7fd9f4"], [0.85, "#4aa8f2"], [1, "#3f6fe6"]];
+  var VIS_STOPS = [[0, "#8a93a3"], [0.38, "#a6b0bf"], [0.61, "#9cc6e4"], [0.77, "#6dbcf2"], [0.88, "#55d2ea"], [1, "#8ef0cf"]];
+  var CLOUD_STOPS = [[0, "#5ec4ff"], [0.35, "#8fd0f6"], [0.65, "#c3d3e3"], [0.85, "#a4b1c1"], [1, "#7f8b9b"]];
+  var DEW_STOPS = [[0, "#7aa7ff"], [0.3, "#76d6f2"], [0.5, "#7fe0a6"], [0.63, "#e8e06a"], [0.74, "#f5a943"], [0.86, "#ee6a45"], [1, "#c9386b"]];
+  var PRESS_STOPS = [[0, "#9a6bff"], [0.22, "#5b7cff"], [0.42, "#3fc2ea"], [0.59, "#62d69a"], [0.72, "#e9d65a"], [0.88, "#f59a3c"], [1, "#ee6a4a"]];
   /** Beaufort scale words (km/h limits). */
   function beaufort(k) {
     var lim = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118], words = ["Calm", "Light air", "Light breeze", "Gentle breeze", "Moderate breeze", "Fresh breeze", "Strong breeze", "Near gale", "Gale", "Severe gale", "Storm", "Violent storm", "Hurricane force"];
     for (var i = 0; i < lim.length; i++) if (k < lim[i]) return words[i];
     return words[12];
   }
+  var WIND_STOPS = [[0, "#8fe3ff"], [0.15, "#6fd8e8"], [0.3, "#7fe0a6"], [0.45, "#e9d65a"], [0.6, "#f5a943"], [0.75, "#ee6a45"], [1, "#b04ad8"]];
+  var f1 = function (x) { return x.toFixed(1); };
+  /** A compass: a band of fine marks, the four points, a bright inner ring and a coloured fan that points the way the wind blows, coloured by its strength. */
   function windDial(H) {
-    var C = 60, R = 52, ticks = "", i;
-    for (i = 0; i < 72; i++) {
-      var a = i * 5 * Math.PI / 180, big = i % 18 === 0, mid = i % 6 === 0, r0 = R - (big ? 7 : mid ? 5 : 3);
-      ticks += '<line x1="' + (C + r0 * Math.sin(a)).toFixed(1) + '" y1="' + (C - r0 * Math.cos(a)).toFixed(1) + '" x2="' + (C + R * Math.sin(a)).toFixed(1) + '" y2="' + (C - R * Math.cos(a)).toFixed(1) + '" class="' + (big ? "tk-b" : "tk") + '"/>';
+    var C = 60, Ro = 56, Ri = 42, Rr = 33, ticks = "", i;
+    for (i = 0; i < 180; i++) {
+      var deg = i * 2, a = deg * Math.PI / 180, card = deg % 90 === 0, big = deg % 30 === 0, mid = deg % 10 === 0;
+      if (card) continue; // the letters sit there
+      var r0 = Ro - (big ? 6 : mid ? 4.5 : 2.6);
+      ticks += '<line x1="' + f1(C + r0 * Math.sin(a)) + '" y1="' + f1(C - r0 * Math.cos(a)) + '" x2="' + f1(C + Ro * Math.sin(a)) + '" y2="' + f1(C - Ro * Math.cos(a)) + '" class="' + (big ? "tk-b" : mid ? "tk-m" : "tk") + '"/>';
     }
     var lab = [["N", 0], ["E", 90], ["S", 180], ["W", 270]].map(function (x) {
-      var a = x[1] * Math.PI / 180, r = R + 9; // outside the ring, so the arrow never covers them
-      return '<text x="' + (C + r * Math.sin(a)).toFixed(1) + '" y="' + (C - r * Math.cos(a) + 3.5).toFixed(1) + '" class="' + (x[0] === "N" ? "dl dl-n" : "dl") + '">' + x[0] + "</text>";
+      var a = x[1] * Math.PI / 180, r = (Ro + Ri) / 2;
+      return '<text x="' + f1(C + r * Math.sin(a)) + '" y="' + f1(C - r * Math.cos(a) + 3.3) + '" class="' + (x[0] === "N" ? "dl dl-n" : "dl") + '">' + x[0] + "</text>";
     }).join("");
-    var arrow = "";
-    if (H.dir != null) { // a pointer that comes in from where the wind blows from and points the way it goes
-      arrow = '<g transform="rotate(' + Math.round(H.dir) + " " + C + " " + C + ')"><path d="M' + C + " " + (C - R + 9) + "L" + (C - 5) + " " + (C - R + 1) + "H" + (C + 5) + 'Z" class="w-tail"/>' +
-        '<line x1="' + C + '" y1="' + (C - R + 9) + '" x2="' + C + '" y2="' + (C - 27) + '" class="w-shaft"/><line x1="' + C + '" y1="' + (C + 27) + '" x2="' + C + '" y2="' + (C + R - 12) + '" class="w-shaft"/>' +
-        '<path d="M' + C + " " + (C + R - 3) + "L" + (C - 6) + " " + (C + R - 13) + "H" + (C + 6) + 'Z" class="w-head"/></g>';
+    var nTri = '<path d="M' + C + " " + (C - Ro + 3.2) + "l-3.2 -4.6h6.4z" + '" class="dl-tri"/>';
+    var fan = "", kph = H.wind || 0, col = stopCol(WIND_STOPS, Math.min(1, kph / 90));
+    if (H.dir != null) { // the fan opens towards where the wind is going; a small notch on the ring marks where it comes from
+      var spread = 26 * Math.PI / 180, R2 = Rr - 1, pts = [];
+      for (i = 0; i <= 12; i++) { var b = -spread + 2 * spread * i / 12; pts.push(f1(C + R2 * Math.sin(b)) + " " + f1(C - R2 * Math.cos(b))); }
+      fan = '<g transform="rotate(' + Math.round(H.dir + 180) + " " + C + " " + C + ')">' +
+        '<path d="M' + C + " " + C + "L" + pts.join("L") + 'Z" fill="url(#sjFan)"/>' +
+        '<path d="M' + C + " " + (C - Rr - 6.5) + "l-4 5.2h8z" + '" class="w-head" style="fill:' + col + '"/>' +
+        '<circle cx="' + C + '" cy="' + (C + Rr) + '" r="2.4" class="w-tail"/></g>';
     }
-    return '<svg viewBox="-8 -8 136 136" class="rn-dial" role="img" aria-label="Wind ' + esc(fW(H.wind)) + (compass(H.dir) ? " from the " + compass(H.dir) : "") + '">' + ticks + lab + arrow +
-      '<circle cx="' + C + '" cy="' + C + '" r="25" class="dial-hub"/>' +
-      '<text x="' + C + '" y="' + (C - 9) + '" class="dc-s">' + (compass(H.dir) || "–") + "</text>" +
-      '<text x="' + C + '" y="' + (C + 8) + '" class="dc-v">' + (H.wind == null ? "–" : Math.round(cW(H.wind))) + "</text>" +
+    return '<svg viewBox="-2 -2 124 124" class="rn-dial rn-wind-dial" role="img" aria-label="Wind ' + esc(fW(H.wind)) + (compass(H.dir) ? " from the " + compass(H.dir) : "") + '">' +
+      '<defs><radialGradient id="sjFan" cx="' + C + '" cy="' + C + '" r="' + Rr + '" gradientUnits="userSpaceOnUse"><stop offset="0.35" stop-color="' + col + '" stop-opacity="0"/><stop offset="1" stop-color="' + col + '" stop-opacity="0.62"/></radialGradient></defs>' +
+      '<circle cx="' + C + '" cy="' + C + '" r="' + ((Ro + Ri) / 2) + '" class="dial-band" style="stroke-width:' + (Ro - Ri + 2) + '"/>' + ticks + lab + nTri +
+      '<circle cx="' + C + '" cy="' + C + '" r="' + Rr + '" class="dial-in"/>' + fan +
+      '<circle cx="' + C + '" cy="' + C + '" r="' + Rr + '" class="dial-ring"/>' +
+      '<text x="' + C + '" y="' + (C - 11) + '" class="dc-s">' + (compass(H.dir) || "–") + "</text>" +
+      '<text x="' + C + '" y="' + (C + 7) + '" class="dc-v">' + (H.wind == null ? "–" : Math.round(cW(H.wind))) + "</text>" +
       '<text x="' + C + '" y="' + (C + 19) + '" class="dc-s">' + WU[S.wind] + "</text></svg>";
   }
+  /** A pressure dial: fine marks round the outside, a coloured scale from stormy (violet) to settled (amber), and a thick band that fills up to now. */
   function pressGauge(p, change) {
-    var C = 60, R = 46, lo = 960, hi = 1050, a0 = -225, a1 = 45;
-    var ang = function (v) { return (a0 + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (a1 - a0)) * Math.PI / 180; };
-    var pt = function (a, r) { return (C + r * Math.cos(a)).toFixed(1) + " " + (C + r * Math.sin(a)).toFixed(1); };
-    var arc = function (v0, v1, r, cls) { var s0 = ang(v0), s1 = ang(v1); return '<path d="M' + pt(s0, r) + "A" + r + " " + r + " 0 " + (s1 - s0 > Math.PI ? 1 : 0) + " 1 " + pt(s1, r) + '" class="' + cls + '"/>'; };
-    var ticks = "", v;
-    for (v = lo; v <= hi; v += 5) {
-      var a = ang(v), big = v % 25 === 0, r1 = R + 6, r2 = R + (big ? 12 : 9);
-      ticks += '<line x1="' + (C + r1 * Math.cos(a)).toFixed(1) + '" y1="' + (C + r1 * Math.sin(a)).toFixed(1) + '" x2="' + (C + r2 * Math.cos(a)).toFixed(1) + '" y2="' + (C + r2 * Math.sin(a)).toFixed(1) + '" class="' + (big ? "tk-b" : "tk") + '"/>';
+    var C = 60, R = 40, lo = 960, hi = 1050, a0 = -225, a1 = 45;
+    var fr = function (v) { return (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo); };
+    var ang = function (v) { return (a0 + fr(v) * (a1 - a0)) * Math.PI / 180; };
+    var pt = function (a, r) { return f1(C + r * Math.cos(a)) + " " + f1(C + r * Math.sin(a)); };
+    var seg = function (v0, v1, r, style) { var s0 = ang(v0), s1 = ang(v1); return '<path d="M' + pt(s0, r) + "A" + r + " " + r + " 0 " + (s1 - s0 > Math.PI ? 1 : 0) + " 1 " + pt(s1, r) + '" style="' + style + '"/>'; };
+    var ticks = "", v, scale = "", fill = "";
+    for (v = lo; v <= hi; v += 2) {
+      var a = ang(v), big = v % 20 === 0, mid = v % 10 === 0, r1 = 50, r2 = 50 + (big ? 6.5 : mid ? 4.8 : 3);
+      ticks += '<line x1="' + f1(C + r1 * Math.cos(a)) + '" y1="' + f1(C + r1 * Math.sin(a)) + '" x2="' + f1(C + r2 * Math.cos(a)) + '" y2="' + f1(C + r2 * Math.sin(a)) + '" class="' + (big ? "tk-b" : mid ? "tk-m" : "tk") + '"/>';
     }
-    return '<svg viewBox="0 0 120 120" class="rn-dial" role="img" aria-label="Pressure ' + fPr(p) + " " + (S.press === "inHg" ? "inches" : "millibars") + '">' + ticks +
-      arc(lo, hi, R, "pg-track") + (p != null ? arc(lo, p, R, "pg-fill") + '<circle cx="' + pt(ang(p), R).split(" ")[0] + '" cy="' + pt(ang(p), R).split(" ")[1] + '" r="5" class="pg-dot"/>' : "") +
-      '<text x="' + C + '" y="' + (C + 4) + '" class="dc-v">' + fPr(p) + "</text>" +
+    for (v = lo; v < hi; v += 2) scale += seg(v, v + 2.2, 47, "fill:none;stroke-width:2.6;stroke:" + stopCol(PRESS_STOPS, fr(v + 1)));
+    if (p != null) {
+      var top = Math.max(lo + 1, Math.min(hi, p)), n = Math.max(1, Math.ceil((top - lo) / 1.5));
+      for (var k = 0; k < n; k++) {
+        var u0 = lo + (top - lo) * k / n, u1 = lo + (top - lo) * Math.min(1, (k + 1.3) / n); // each piece overlaps the next, so no seams show
+        fill += seg(u0, u1, R, "fill:none;stroke-width:11;stroke:" + stopCol(PRESS_STOPS, fr((u0 + u1) / 2)));
+      }
+    }
+    var dot = p != null ? pt(ang(p), R).split(" ") : null;
+    return '<svg viewBox="-2 -2 124 124" class="rn-dial" role="img" aria-label="Pressure ' + fPr(p) + " " + (S.press === "inHg" ? "inches" : "millibars") + '">' + ticks + scale +
+      seg(lo, hi, R, "").replace('style=""', 'class="pg-track"') + '<g class="pg-fill">' + fill + "</g>" +
+      (dot ? '<circle cx="' + dot[0] + '" cy="' + dot[1] + '" r="5.6" class="pg-dot" style="stroke:' + stopCol(PRESS_STOPS, fr(p)) + '"/>' : "") +
+      '<circle cx="' + C + '" cy="' + C + '" r="30" class="dial-in"/>' +
+      '<text x="' + C + '" y="' + (C + 5) + '" class="dc-v">' + fPr(p) + "</text>" +
       '<text x="' + C + '" y="' + (C + 17) + '" class="dc-s">' + (S.press === "inHg" ? "inHg" : "mb") + "</text>" +
-      (change != null && Math.abs(change) >= 0.1 ? '<text x="' + C + '" y="' + (C - 12) + '" class="dc-s">' + (change > 0 ? "▲" : "▼") + "</text>" : "") + "</svg>";
+      (change != null && Math.abs(change) >= 0.1 ? '<text x="' + C + '" y="' + (C - 12) + '" class="dc-s dc-trend">' + (change > 0 ? "▲" : "▼") + "</text>" : "") +
+      '<text x="' + pt(ang(lo), 47).split(" ")[0] + '" y="' + (+pt(ang(lo), 47).split(" ")[1] + 14) + '" class="dc-e">Low</text>' +
+      '<text x="' + pt(ang(hi), 47).split(" ")[0] + '" y="' + (+pt(ang(hi), 47).split(" ")[1] + 14) + '" class="dc-e">High</text></svg>';
   }
+  /** The sun's path: a warm glow under the arc, the part already travelled in gold, the rest dotted, and the sun with a soft halo. */
   function sunArc(sr, ss, now) {
     var W = 140, Hh = 70, x0 = 12, x1 = W - 12, y0 = 60, top = 12;
     var f = sr && ss ? (now - sr) / (ss - sr) : null;
     var px = function (q) { return x0 + (x1 - x0) * q; }, py = function (q) { return y0 - (y0 - top) * Math.sin(Math.PI * q); };
-    var path = "M" + x0 + " " + y0 + " " + Array.apply(null, Array(25)).map(function (_, i) { var q = i / 24; return "L" + px(q).toFixed(1) + " " + py(q).toFixed(1); }).join(" ");
-    var done = f != null && f > 0 ? "M" + x0 + " " + y0 + " " + Array.apply(null, Array(25)).map(function (_, i) { var q = Math.min(f, 1) * i / 24; return "L" + px(q).toFixed(1) + " " + py(q).toFixed(1); }).join(" ") : "";
-    var sun = f != null && f >= 0 && f <= 1 ? '<circle cx="' + px(f).toFixed(1) + '" cy="' + py(f).toFixed(1) + '" r="6" class="sa-sun"/>' : "";
-    return '<svg viewBox="0 0 ' + W + " " + Hh + '" class="rn-arc" aria-hidden="true"><path d="' + path + '" class="sa-path"/>' + (done ? '<path d="' + done + '" class="sa-done"/>' : "") +
-      '<line x1="4" y1="' + y0 + '" x2="' + (W - 4) + '" y2="' + y0 + '" class="sa-hz"/>' + sun + "</svg>";
+    var line = function (q1) { return Array.apply(null, Array(33)).map(function (_, i) { var q = q1 * i / 32; return "L" + f1(px(q)) + " " + f1(py(q)); }).join(" "); };
+    var path = "M" + x0 + " " + y0 + " " + line(1);
+    var fc = f == null ? 0 : Math.max(0, Math.min(1, f));
+    var done = fc > 0 ? "M" + x0 + " " + y0 + " " + line(fc) : "";
+    var area = fc > 0 ? done + " L" + f1(px(fc)) + " " + y0 + "Z" : "";
+    var up = f != null && f >= 0 && f <= 1;
+    var sun = up ? '<circle cx="' + f1(px(f)) + '" cy="' + f1(py(f)) + '" r="11" fill="url(#sjHalo)"/><circle cx="' + f1(px(f)) + '" cy="' + f1(py(f)) + '" r="5.5" class="sa-sun"/>' : "";
+    return '<svg viewBox="0 0 ' + W + " " + Hh + '" class="rn-arc" aria-hidden="true"><defs>' +
+      '<linearGradient id="sjDay" x1="0" y1="' + top + '" x2="0" y2="' + y0 + '" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd54a" stop-opacity="0.42"/><stop offset="1" stop-color="#ff9d4a" stop-opacity="0.04"/></linearGradient>' +
+      '<linearGradient id="sjArc" x1="' + x0 + '" y1="0" x2="' + x1 + '" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff9e57"/><stop offset="0.5" stop-color="#ffe066"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>' +
+      '<radialGradient id="sjHalo"><stop offset="0.3" stop-color="#fff3b0" stop-opacity="0.9"/><stop offset="1" stop-color="#ffd54a" stop-opacity="0"/></radialGradient></defs>' +
+      (area ? '<path d="' + area + '" fill="url(#sjDay)"/>' : "") + '<path d="' + path + '" class="sa-path"/>' + (done ? '<path d="' + done + '" class="sa-done" stroke="url(#sjArc)"/>' : "") +
+      '<line x1="4" y1="' + y0 + '" x2="' + (W - 4) + '" y2="' + y0 + '" class="sa-hz"/>' +
+      [x0, x1].map(function (x) { return '<circle cx="' + x + '" cy="' + y0 + '" r="2.2" class="sa-end"/>'; }).join("") + sun + "</svg>";
   }
   /** The value at time t from Open-Meteo's own hourly blend (yesterday included). */
   function astroAt(R, key, t) {
@@ -664,6 +820,7 @@
     h.time.forEach(function (x, i) { var d = Math.abs(x - t); if (d < bd && h[key][i] != null) { bd = d; best = h[key][i]; } });
     return best;
   }
+  function visF(m) { return (Math.log(Math.max(100, m)) - Math.log(100)) / (Math.log(40000) - Math.log(100)); }
   function renderDetails(R, H, Hn) {
     var now = Date.now() / 1000, ci = R.hours.indexOf(H), out = "";
     // UV
@@ -680,14 +837,14 @@
       if (!isDayAt(now)) say = tmrMax != null ? "Tomorrow up to " + uvTxt(tmrMax) + " (" + E.uvLevel(tmrMax).toLowerCase() + ")" : "None until morning";
       else if (restMax != null && E.uvLevel(restMax) !== lvl && restMax > uvNow) say = "Up to " + uvTxt(restMax) + " around " + hhmm(restAt);
       else say = lvl + " rest of day";
-      out += rnTile("uv", "UV index", say, '<div class="rn-big">' + lvl + "</div>" + rnBar(Math.min(uvNow, 11) / 11, "uv-grad", uvTxt(uvNow)));
+      out += rnTile("uv", "UV index", say, '<div class="rn-big">' + lvl + "</div>" + rnBar(Math.min(uvNow, 11) / 11, UV_STOPS, ["Low", "Extreme"], uvTxt(uvNow), [3 / 11, 6 / 11, 8 / 11]));
     }
     // humidity, compared with this time yesterday
     if (H.humidity != null) {
       var y = astroAt(R, "relative_humidity_2m", H.t - 86400), hs;
       if (y != null) { var dh = H.humidity - y; hs = Math.abs(dh) <= 5 ? "Similar to yesterday" : dh > 0 ? "Higher than yesterday" : "Lower than yesterday"; }
       else hs = H.humidity >= 90 ? "Very humid" : H.humidity >= 70 ? "Humid" : H.humidity >= 40 ? "Comfortable" : "Dry air";
-      out += rnTile("hum", "Humidity", hs, '<div class="rn-big">' + Math.round(H.humidity) + "%</div>" + rnBar(H.humidity / 100, "hum-bar"));
+      out += rnTile("hum", "Humidity", hs, '<div class="rn-big">' + Math.round(H.humidity) + "%</div>" + rnBar(H.humidity / 100, HUM_STOPS, ["Dry", "Humid"]));
     }
     // wind
     if (H.wind != null) {
@@ -702,7 +859,7 @@
       var ds = dw < 0 ? "Very low dew point" : dw < 10 ? "Low dew point" : dw < 13 ? "Comfortable" : dw < 16 ? "A little humid" : dw < 18 ? "Muggy" : dw < 21 ? "Very muggy" : "Oppressive";
       if (gap != null && gap <= 1 && (H.humidity == null || H.humidity >= 94)) ds = "Near the temperature: mist or fog is likely";
       else if (gap != null) ds += '<span class="rn-sub">' + Math.round(cT(H.temp) - cT(dw)) + "° below the temperature</span>";
-      out += rnTile("dew", "Dew point", ds, '<div class="rn-big">' + fT(dw) + "</div>");
+      out += rnTile("dew", "Dew point", ds, '<div class="rn-big">' + fT(dw) + "</div>" + rnBar((dw + 10) / 35, DEW_STOPS, ["Dry", "Muggy"], null, [20 / 35, 26 / 35]));
     }
     // pressure, with the Met Office's words for how fast it changed over the last 3 hours
     if (H.pressure != null) {
@@ -718,7 +875,7 @@
     // visibility, Met Office bands
     if (H.vis != null) {
       var v = H.vis, vs = v < 1000 ? "Very poor: fog" : v < 4000 ? "Poor visibility" : v < 10000 ? "Moderate visibility" : v < 20000 ? "Good visibility" : v < 40000 ? "Very good visibility" : "Excellent visibility";
-      out += rnTile("vis", "Visibility", vs, '<div class="rn-big">' + fD(v) + "</div>" + rnBar((Math.log(Math.max(100, v)) - Math.log(100)) / (Math.log(40000) - Math.log(100)), "vis-bar"));
+      out += rnTile("vis", "Visibility", vs, '<div class="rn-big">' + fD(v) + "</div>" + rnBar(visF(v), VIS_STOPS, ["Fog", "Clear"], null, [visF(1000), visF(4000), visF(10000), visF(20000)]));
     }
     // sunrise and sunset
     var a = R.astro, sr = null, ss = null, dl = null;
@@ -731,7 +888,7 @@
     // cloud
     if (H.cloud != null) {
       var c = H.cloud, cs = c < 10 ? "Clear sky" : c < 40 ? "A few clouds" : c < 75 ? "Partly cloudy" : c < 95 ? "Mostly cloudy" : "Overcast";
-      out += rnTile("cloud", "Cloud cover", cs, '<div class="rn-big">' + Math.round(c) + "%</div>" + rnBar(c / 100, "cloud-bar"));
+      out += rnTile("cloud", "Cloud cover", cs, '<div class="rn-big">' + Math.round(c) + "%</div>" + rnBar(c / 100, CLOUD_STOPS, ["Clear", "Overcast"]));
     }
     $("details").innerHTML = out;
   }

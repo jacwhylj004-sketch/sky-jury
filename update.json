@@ -1,13 +1,13 @@
 {
-    "build":  9,
-    "name":  "1.9.0",
+    "build":  13,
+    "name":  "1.13.0",
     "shell":  2,
-    "notes":  "Tablet layout fixed sideways, a more lifelike picture and better animals.",
+    "notes":  "Birds and aircraft that suit each place, moving cloud shadows, golden light at sunrise and sunset, sun shafts, valley mist, butterflies, dragonflies, thistle seeds and real granite tors",
     "files":  [
                   {
                       "path":  "index.html",
-                      "sha256":  "728e7f6cc604e9bdf635c5efbae5a934ae24e9376b3f259128da7603b5cb7e10",
-                      "size":  3823
+                      "sha256":  "bef7e9e82da96497d44e2d0f33605a7a4ca19b7e074e29d288e6ca120bb033a1",
+                      "size":  3857
                   },
                   {
                       "path":  "manifest.webmanifest",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "d3ec90c3c9e20ff27697acb81a942af3c82e278c0657d0ffe5a27d6525136b1e",
-                      "size":  1395
+                      "sha256":  "682ba0fec57fbe0596e2926e265a5aecfa88cc3f66e8a13f1821d385998ec683",
+                      "size":  1396
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "9fab977cbbfcda730d091f3028d8a5dcbfdd1eb987d54b39fd6a2ca43b05f735",
-                      "size":  154
+                      "sha256":  "1c3b54a3669847b8d6ddd75fe3dda2ef46bbf098ce293e1dda1b873dd89ae183",
+                      "size":  268
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "594bb57bdebd9fdbf6ce53c3c1648ecc818ccb0eeff42023a123cb227b709ab9",
-                      "size":  27106
+                      "sha256":  "b956d76027279bc9286b13d0a1429a03b62fa25a5b74307c236196236247fb75",
+                      "size":  28003
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -46,13 +46,13 @@
                   },
                   {
                       "path":  "js/animals.js",
-                      "sha256":  "6fba45974888ea3591b15953f65ac3b9a20f6365754575ddbb925f2ae047d1b2",
-                      "size":  39061
+                      "sha256":  "4b591b39deec28abe092dd128c97c6941a444f6a88a78d387af263633fc76543",
+                      "size":  42616
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "ed753565edb117d0767621ebb0dc966f79650ec1f7897d06ded7f4b081eb8955",
-                      "size":  92701
+                      "sha256":  "b57fd0b5926a6c8781851bc357a6555732e26db73d141023a89739f80f8e8623",
+                      "size":  106641
                   },
                   {
                       "path":  "js/chart.js",
@@ -76,8 +76,8 @@
                   },
                   {
                       "path":  "js/sky.js",
-                      "sha256":  "5f6e8452f1b31e7c437d71889d01aca6385ebccce5e2717f104e5c0afb00b25b",
-                      "size":  70268
+                      "sha256":  "98e77054afe9253cbf7c90772aa64d652bc2e1f08f659546f9e4fc6bddb5fc81",
+                      "size":  304147
                   },
                   {
                       "path":  "js/update.js",
