@@ -807,7 +807,7 @@
     if (ch < 4) return;
     var mask = layer(cw, ch), mg = mask.getContext("2d");
     mg.drawImage(L.far, 0, y0 * DPR, L.far.width, (y1 - y0) * DPR, 0, 0, cw, ch);
-    var blob = layer(64, 32), bg = blob.getContext("2d"), gr = bg.createRadialGradient(32, 16, 2, 32, 16, 32);
+    var blob = layer(64, 32), bg = blob.getContext("2d"), gr = bg.createRadialGradient(32, 32, 2, 32, 32, 32); // 1.15: centred, so a shadow no longer has a straight top edge
     gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(0.55, "rgba(0,0,0,0.85)"); gr.addColorStop(1, "rgba(0,0,0,0)");
     bg.setTransform(1, 0, 0, 0.5, 0, 0); bg.fillStyle = gr; bg.fillRect(0, 0, 64, 64);
     var out = layer(cw, ch), list = [], n = scene.clouds >= 5 ? 7 : 4;
@@ -846,13 +846,17 @@
     m.addColorStop(0, "rgb(255,255,255)"); m.addColorStop(0.08, mc(c1, 1)); m.addColorStop(0.5, mc(c2, 0.8)); m.addColorStop(1, mc(c2, 1));
     var gx = clamp(sp.x, -W * 0.2, W * 1.2), glow = ctx.createRadialGradient(gx, hz, 0, gx, hz, W * 0.9);
     glow.addColorStop(0, "rgba(255," + (dawn ? 196 : 176) + ",110," + (0.3 * dull).toFixed(2) + ")"); glow.addColorStop(0.45, "rgba(255,170,100," + (0.1 * dull).toFixed(2) + ")"); glow.addColorStop(1, "rgba(255,160,90,0)");
-    grade = { m: m, glow: glow, top: top };
+    // 1.15: the glow fades in above the horizon instead of starting on a hard line across the trees (painted once, small, then stretched)
+    var g0 = hz - H * 0.17, gl = layer(Math.ceil(W / 4), Math.ceil((H - g0) / 4)), gg = gl.getContext("2d"), fd = gg.createLinearGradient(0, g0, 0, hz + H * 0.02);
+    gg.setTransform(0.25, 0, 0, 0.25, 0, -g0 / 4); gg.fillStyle = glow; gg.fillRect(0, g0, W + 4, H - g0 + 4);
+    fd.addColorStop(0, "rgba(0,0,0,0)"); fd.addColorStop(0.5, "rgba(0,0,0,.4)"); fd.addColorStop(1, "#000"); gg.globalCompositeOperation = "destination-in"; gg.fillStyle = fd; gg.fillRect(0, g0, W + 4, H - g0 + 4);
+    grade = { m: m, glow: gl, g0: g0, top: top };
   }
   function drawGrade(g) {
     if (!grade) return;
     g.save();
     g.globalCompositeOperation = "multiply"; g.fillStyle = grade.m; g.fillRect(0, grade.top, W, H - grade.top);
-    g.globalCompositeOperation = "screen"; g.fillStyle = grade.glow; g.fillRect(0, hz - H * 0.005, W, H - hz);
+    g.globalCompositeOperation = "screen"; g.drawImage(grade.glow, 0, grade.g0, grade.glow.width * 4, grade.glow.height * 4);
     g.restore();
   }
 
@@ -1451,7 +1455,7 @@
     g.fillStyle = scene.night ? "#7a3a3a" : "#c8423a"; g.fillRect(lx - tw * 0.85, top + th * 0.35, tw * 1.7, th * 0.2); g.fillRect(lx - tw * 0.78, top + th * 0.05, tw * 1.56, th * 0.13);
     g.fillStyle = "#3a3f4a"; g.fillRect(lx - tw * 0.9, top - 4.5 * s, tw * 1.8, 4.5 * s);
     g.fillStyle = scene.night ? "#2a2f3a" : "#5b6070"; g.beginPath(); g.moveTo(lx - tw, top - 4.5 * s); g.lineTo(lx, top - 8 * s); g.lineTo(lx + tw, top - 4.5 * s); g.closePath(); g.fill();
-    spot.lamp = [lx, top - 2.3 * s];
+    spot.lamp = [lx, top - 2.3 * s, s];
   }
   /** Dry stone walls running across a slope (moors and dales): broken grey lines following the land. */
   function walls(g, yAt, rows, x0, x1, s) {
@@ -1531,6 +1535,7 @@
     var gr = g.createLinearGradient(x - 5 * s, 0, x + 5 * s, 0); gr.addColorStop(0, tone("#8a4a32")); gr.addColorStop(1, tone("#4e2a20"));
     g.fillStyle = gr; g.beginPath(); g.moveTo(x - 6 * s, y); g.lineTo(x - 3.6 * s, y - 30 * s); g.lineTo(x + 3.6 * s, y - 30 * s); g.lineTo(x + 6 * s, y); g.closePath(); g.fill();
     g.fillStyle = tone(scene.night ? "#5a5a5a" : "#e6e2da"); g.beginPath(); g.ellipse(x, y - 30 * s, 4.6 * s, 3.4 * s, 0, Math.PI, 0); g.fill();
+    if (scene.night || scene.phase === "dusk") { var wg = g.createRadialGradient(x, y - 14 * s, 0, x, y - 14 * s, 7 * s); wg.addColorStop(0, "rgba(255,206,130,.45)"); wg.addColorStop(1, "rgba(255,206,130,0)"); g.fillStyle = wg; g.fillRect(x - 7 * s, y - 21 * s, 14 * s, 14 * s); g.fillStyle = "#ffd890"; g.fillRect(x - 1.1 * s, y - 16 * s, 2.2 * s, 3 * s); g.fillStyle = "#ffe4a8"; g.fillRect(x - 1.4 * s, y - 4.6 * s, 2.8 * s, 4.6 * s); } // 1.15: the keeper's lamp in the window and the door ajar
     (spot.mills = spot.mills || []).push({ x: x + 0.5 * s, y: y - 30 * s, r: 16 * s, a: rnd() * 6.28 });
   }
 
@@ -1567,14 +1572,24 @@
       seed = sv; return;
     }
     g.fillStyle = night ? "rgba(26,24,30,.9)" : "rgba(74,54,40,.95)"; g.beginPath(); g.moveTo(x - 0.75 * s, y); g.lineTo(x - 0.4 * s, cy); g.lineTo(x + 0.4 * s, cy); g.lineTo(x + 0.75 * s, y); g.closePath(); g.fill();
-    g.fillStyle = lit(0.7, 1); // the shaded mass, lumpy at its edge
-    for (i = 0; i < 9; i++) { var a = i / 9 * 6.283 + rnd() * 0.5, k0 = 0.5 + rnd() * 0.16; g.beginPath(); g.arc(x + Math.cos(a) * rx * k0, cy + Math.sin(a) * ry * k0, rx * (0.42 + rnd() * 0.12), 0, 6.283); g.fill(); }
-    var n = Math.round(clamp(20 * px, 14, 130));
-    for (i = 0; i < n; i++) {
-      var a2 = rnd() * 6.283, rd = Math.sqrt(rnd()) * 0.98, dx = Math.cos(a2) * rd, dy = Math.sin(a2) * rd, l = 0.5 - dy * 0.42 + dx * sunR * 0.26 + (rnd() - 0.5) * 0.42, r = rx * (0.09 + rnd() * 0.09) * (px < 1.6 ? 1.5 : 1);
-      g.fillStyle = lit(l < 0.22 ? 0.74 : l < 0.48 ? 0.9 : l < 0.76 ? 1.04 : night ? 1.06 : 1.22, 0.95); g.beginPath(); g.ellipse(x + dx * rx, cy + dy * ry, r, r * 0.72, a2, 0, 6.283); g.fill();
-      if (snow && dy < -0.25 && rnd() < 0.5) { g.fillStyle = white; g.beginPath(); g.ellipse(x + dx * rx, cy + dy * ry - r * 0.5, r * 1.3, r * 0.6, 0, 0, 6.283); g.fill(); }
-    }
+    // 1.15: the crown is built from several rounded clumps of leaves, each lit on its sunny top and shaded underneath,
+    // with dark gaps and a few branches between them and single leaves catching the light, so it has depth like a real tree
+    var nl = px < 1.4 ? 3 : 4 + Math.floor(rnd() * 3), lobes = [], j;
+    for (j = 0; j < nl; j++) { var la = j / nl * 6.283 + rnd() * 0.8, lr = j === 0 ? 0 : 0.42 + rnd() * 0.18; lobes.push({ x: x + Math.cos(la) * rx * lr, y: cy + Math.sin(la) * ry * lr * 0.85 - (j === 0 ? ry * 0.12 : 0), r: rx * (j === 0 ? 0.62 : 0.46 + rnd() * 0.12) }); }
+    lobes.sort(function (p1, p2) { return p1.y - p2.y; }); // the clumps at the back (higher) first
+    g.fillStyle = lit(0.5, 1); g.beginPath(); // the dark heart of the crown
+    lobes.forEach(function (L) { g.moveTo(L.x + L.r, L.y); g.ellipse(L.x, L.y, L.r, L.r * 0.9, 0, 0, 6.283); }); g.fill();
+    if (px > 1.6) { g.strokeStyle = night ? "rgba(26,24,30,.8)" : "rgba(64,46,34,.85)"; g.lineWidth = Math.max(0.4, 0.32 * s); g.lineCap = "round"; g.beginPath(); lobes.forEach(function (L) { g.moveTo(x, cy + ry * 0.55); g.quadraticCurveTo((x + L.x) / 2, (cy + L.y) / 2 + ry * 0.2, L.x, L.y + L.r * 0.3); }); g.stroke(); } // branches showing in the gaps
+    var per = Math.round(clamp(9 * px, 10, 70));
+    lobes.forEach(function (L) {
+      g.fillStyle = lit(0.62, 1); g.beginPath(); g.ellipse(L.x, L.y + L.r * 0.08, L.r * 0.92, L.r * 0.8, 0, 0, 6.283); g.fill(); // this clump's own shadowed body
+      for (i = 0; i < per; i++) {
+        var a2 = rnd() * 6.283, rd = Math.sqrt(rnd()) * 0.96, dx = Math.cos(a2) * rd, dy = Math.sin(a2) * rd, l = 0.5 - dy * 0.5 + dx * sunR * 0.3 + (rnd() - 0.5) * 0.36, r = L.r * (0.16 + rnd() * 0.12) * (px < 1.6 ? 1.4 : 1);
+        g.fillStyle = lit(l < 0.2 ? 0.66 : l < 0.45 ? 0.84 : l < 0.72 ? 1.02 : night ? 1.05 : 1.2, 0.96); g.beginPath(); g.ellipse(L.x + dx * L.r, L.y + dy * L.r * 0.85, r, r * 0.72, a2, 0, 6.283); g.fill();
+        if (snow && dy < -0.3 && rnd() < 0.5) { g.fillStyle = white; g.beginPath(); g.ellipse(L.x + dx * L.r, L.y + dy * L.r * 0.85 - r * 0.5, r * 1.3, r * 0.6, 0, 0, 6.283); g.fill(); }
+      }
+      if (px > 2 && !night) { g.fillStyle = lit(1.32, 0.9); for (i = 0; i < per * 0.6; i++) { var a3 = -Math.PI / 2 + (rnd() - 0.5) * 2.2 + sunR * 0.5, rd3 = 0.55 + rnd() * 0.4; g.fillRect(L.x + Math.cos(a3) * L.r * rd3, L.y + Math.sin(a3) * L.r * 0.85 * rd3, Math.max(0.5, 0.28 * s), Math.max(0.4, 0.22 * s)); } } // single leaves catching the sun
+    });
     seed = sv;
   }
   /** A broadleaved tree in winter, near enough to see every twig: grown branch by branch, then swayed as one. */
@@ -1895,7 +1910,7 @@
    */
   function relief(g, o) {
     makePerm();
-    var q = DPR >= 2 ? 1.6 : DPR > 1.2 ? 1.25 : 1, w = Math.ceil(W * q), top = o.top, h = Math.ceil((o.bottom - top) * q), c = layer(w, h), cg = c.getContext("2d"), img = cg.createImageData(w, h), d = img.data;
+    var q = DPR >= 2 ? 2 : DPR > 1.2 ? 1.5 : 1, w = Math.ceil(W * q), top = o.top, h = Math.ceil((o.bottom - top) * q), c = layer(w, h), cg = c.getContext("2d"), img = cg.createImageData(w, h), d = img.data; // sharper since 1.15 (was 1.6 / 1.25)
     var F = 500 * u, E = o.eye, zb = new Float32Array(w * h), yb = new Float32Array(w), py = new Float32Array(w), ph = new Float32Array(w), cur = new Float32Array(w + 1), out = [0, 0, 0], x, i, z = o.z0, pz = z, first = true;
     var night = scene.night, str = (night ? 0.4 : scene.kind === "clear" ? 1 : 0.5) * (o.relief || 1), sx = clamp((spot.sunX / W - 0.5) * 2, -1, 1), el = night ? 0.7 : clamp(bodies().sun.alt * 1.15, 0.3, 0.85);
     if (Math.abs(sx) < 0.55) sx = sx < 0 ? -0.55 : 0.55; // light from the side shows the shape of the land best
@@ -1916,7 +1931,19 @@
             var t = first || len <= 0 ? 1 : clamp((py[x] - yy) / len, 0, 1), zz = pz + (z - pz) * t, XX = (x / q - W / 2) * zz / F, hgt = first ? hh : ph[x] + (hh - ph[x]) * t, p = (yy * w + x) * 4;
             zb[yy * w + x] = zz;
             if (water != null && hgt <= water + 0.004) { d[p + 3] = 0; if (!o.sea) zb[yy * w + x] = -zz; continue; }
-            o.col(XX, zz, hgt, sl, li, out, dx, zp);
+            var cut = o.sea && first && hh > 0.3; if (cut) hgt = Math.max(0, E - (top + yy / q - hz) * z / F); // 1.15: where the nearest land is cut by the edge of the view, show its rock face, not a smear of turf
+            o.col(XX, zz, hgt, cut && hh - hgt > 0.12 ? 2 : sl, li, out, dx, zp);
+            if (o.grass && night && !o.grassN) o.grassN = o.grass * 0.45, o.grass = o.grassN; // softer by moonlight
+            var gw0 = o.grass; if (o.grassAt) o.grass = gw0 * o.grassAt(XX, zz, hgt, sl); // 1.15: grass texture only where the painter says there is grass
+            if (o.grass) { // 1.15: grass with depth: tussocks that catch the light near by, tufts and clumps further off, all shrinking with distance
+              var gt = 1, ga = XX * 0.8 + zz * 0.6, gb = zz * 0.8 - XX * 0.6, gn = clamp((0.4 - dx) / 0.25, 0, 1), gf = clamp((0.28 - dx) / 0.18, 0, 1), gm = clamp((1.4 - dx) / 1, 0, 1);
+              if (gn > 0) gt += (vnoise(ga * 1.9 + 11.35, gb * 1.9 - 0.35) - vnoise(ga * 1.9 + 11, gb * 1.9)) * 0.55 * gn * o.grass; // each tussock lit on top, shaded below
+              if (gf > 0) gt += (vnoise(ga * 5.3 + 2, gb * 4.1) - 0.5) * 0.3 * gf * o.grass; // single tufts close by
+              if (gm > 0) gt += (vnoise(ga * 0.5 + 5, gb * 1.4 + 9) - 0.5) * 0.12 * gm * o.grass + (vnoise(ga * 1.1 + 17, gb * 3) - 0.5) * 0.08 * gm * o.grass;
+              var gh = Math.sin(x * 12.9898 + yy * 78.233) * 43758.5453; gt += (gh - Math.floor(gh) - 0.5) * 0.07 * o.grass; // a fine grain at every distance
+              out[0] *= gt; out[1] *= gt; out[2] *= gt;
+            }
+            o.grass = gw0;
             var l2 = li; if (cloudy) l2 *= 0.8 + 0.24 * smooth((fbm(XX * 0.05 + 3, zz * 0.045, 2) - 0.36) * 6); // cloud shadows lie across the land
             if (snow) { var sk = (0.46 + 0.48 * clamp((lum(out) - lo) / span, 0, 1)) * (1 - 0.75 * smooth((sl - 0.9) * 1.4)); out[0] += (Sc[0] - out[0]) * sk; out[1] += (Sc[1] - out[1]) * sk; out[2] += (Sc[2] - out[2]) * sk; }
             var f = hzMax * (1 - Math.exp(-Math.max(0, zz - o.z0) / hzZ)), f2 = f * f / hzMax;
@@ -1980,6 +2007,67 @@
     for (var i = 1; i < P.length; i++) { var p = P[i - 1], q = P[i]; if (!p.c.seen || !q.c.seen) continue; g.beginPath(); g.moveTo(p.a.x, p.a.y); g.lineTo(q.a.x, q.a.y); g.lineTo(q.b.x, q.b.y); g.lineTo(p.b.x, p.b.y); g.closePath(); g.fill(); g.stroke(); }
   }
   /**
+   * 1.15: plants and stones standing on far ground, each its true size for its distance, so open ground has depth.
+   * o: { n, z0, z1, sd, kind(X, Z, r) -> "tuft" | "rush" | "bush" | "fern" | "rock" | falsy, cols: { kind: [dark, light, flower?] } (rgb arrays), size, haze, zh }
+   */
+  function groundPlants(g, o) {
+    var sky = rgb(pal.sky[2]), sunL = spot.sunX == null || spot.sunX >= W / 2 ? 1 : -1, j, night = scene.night, snowy = scene.kind === "snow", Wh = rgb(night ? "#74839a" : "#f2f6fb");
+    function lerpC(a, f) { return [a[0] + (Wh[0] - a[0]) * f, a[1] + (Wh[1] - a[1]) * f, a[2] + (Wh[2] - a[2]) * f]; }
+    scatter(o.n, o.z0, o.z1, o.sd, function (X, Z, r) { return !!o.kind(X, Z, r); }, function (p, X, Z, r) {
+      var kd0 = o.kind(X, Z, r); if (!kd0) return; var kd = o.shape && o.shape[kd0] || kd0;
+      var hgt = p.s * (0.1 + r * 0.09) * (o.size || 1) * (kd === "rock" ? 0.7 : kd === "bush" ? 1.5 : 1); if (hgt < 0.55) return;
+      var fog = 0.8 * (1 - Math.exp(-Math.max(0, Z - o.zh) / o.haze)), C = o.cols[kd0] || o.cols[kd] || o.cols.tuft; if (snowy) C = [lerpC(C[0], 0.22), lerpC(C[1], 0.68), null]; // snow lies on their tops
+      function c3(a, k) { k = k || 1; return "rgb(" + Math.round(a[0] * k + (sky[0] - a[0] * k) * fog) + "," + Math.round(a[1] * k + (sky[1] - a[1] * k) * fog) + "," + Math.round(a[2] * k + (sky[2] - a[2] * k) * fog) + ")"; }
+      if (hgt < 1.4) { // too small to draw leaf by leaf: a dark dab with a lit top, enough to break up the ground
+        g.fillStyle = c3(C[0], 0.92); g.fillRect(p.x - hgt * 0.5, p.y - hgt * 0.5, hgt, hgt * 0.5 + 0.4);
+        g.fillStyle = c3(C[1]); g.fillRect(p.x - hgt * 0.35 + sunL * hgt * 0.1, p.y - hgt * 0.62, hgt * 0.6, Math.max(0.35, hgt * 0.25)); return;
+      }
+      g.fillStyle = "rgba(20,30,10," + (night ? 0.12 : 0.2) * (1 - fog) + ")"; g.beginPath(); g.ellipse(p.x - sunL * hgt * 0.25, p.y + hgt * 0.04, hgt * 0.6, hgt * 0.14, 0, 0, 6.283); g.fill(); // its shadow on the grass
+      if (kd === "rock") {
+        g.fillStyle = c3(C[0]); g.beginPath(); g.moveTo(p.x - hgt * 0.7, p.y); g.quadraticCurveTo(p.x - hgt * 0.6, p.y - hgt * 0.75, p.x - hgt * 0.05, p.y - hgt * 0.8); g.quadraticCurveTo(p.x + hgt * 0.6, p.y - hgt * 0.7, p.x + hgt * 0.75, p.y); g.closePath(); g.fill();
+        g.fillStyle = c3(C[1]); g.beginPath(); g.ellipse(p.x + sunL * hgt * 0.15, p.y - hgt * 0.55, hgt * 0.4, hgt * 0.2, 0, 0, 6.283); g.fill();
+      } else if (kd === "bush") { // gorse, hawthorn or heather: rounded sprigs, dark below, lit on the sun side, flowers dotted over the top
+        var nd = 5 + Math.floor(r * 3);
+        g.fillStyle = c3(C[0]); g.beginPath(); for (j = 0; j < nd; j++) { var ox = Math.sin(j * 2.4 + r * 50) * 0.5 * hgt, oy = -hgt * (0.2 + 0.25 * Math.abs(Math.cos(j * 1.7 + r * 30))), rr = hgt * (0.26 + 0.1 * Math.sin(j * 3.3 + r * 9)); g.moveTo(p.x + ox + rr, p.y + oy); g.ellipse(p.x + ox, p.y + oy, rr, rr * 0.75, 0, 0, 6.283); } g.fill();
+        g.fillStyle = c3(C[1]); g.beginPath(); for (j = 0; j < nd; j++) { var ox2 = Math.sin(j * 2.4 + r * 50) * 0.5 * hgt + sunL * hgt * 0.08, oy2 = -hgt * (0.28 + 0.25 * Math.abs(Math.cos(j * 1.7 + r * 30))), rr2 = hgt * (0.15 + 0.06 * Math.sin(j * 3.3 + r * 9)); g.moveTo(p.x + ox2 + rr2, p.y + oy2); g.ellipse(p.x + ox2, p.y + oy2, rr2, rr2 * 0.7, 0, 0, 6.283); } g.fill();
+        if (C[2]) { g.fillStyle = c3(C[2]); g.beginPath(); for (j = 0; j < nd * 3; j++) { var fx = p.x + (Math.sin(j * 5.1 + r * 70) * 0.62 + sunL * 0.1) * hgt, fy = p.y - hgt * (0.3 + 0.32 * Math.abs(Math.sin(j * 2.9 + r * 11))), fr = Math.max(0.35, hgt * 0.07); g.moveTo(fx + fr, fy); g.arc(fx, fy, fr, 0, 6.283); } g.fill(); }
+      } else if (kd === "fern") { // a clump of bracken: arching fronds with little leaflets
+        var nf = 4 + Math.floor(r * 3); g.lineCap = "round";
+        for (j = 0; j < nf; j++) {
+          var an = -Math.PI / 2 + (j / (nf - 1) - 0.5) * 2.2, ln = hgt * (0.75 + 0.25 * Math.sin(j * 4.1 + r * 20)), ex = p.x + Math.cos(an) * ln, ey = p.y + Math.sin(an) * ln * 0.7 + ln * 0.15, mx = p.x + Math.cos(an) * ln * 0.45, my = p.y - ln * 0.6;
+          g.strokeStyle = c3(j % 2 ? C[1] : C[0]); g.lineWidth = Math.max(0.4, hgt * 0.06); g.beginPath(); g.moveTo(p.x, p.y); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+          if (hgt > 3) { g.lineWidth = Math.max(0.35, hgt * 0.04); g.beginPath(); for (var t = 0.3; t < 0.95; t += 0.13) { var qx = (1 - t) * (1 - t) * p.x + 2 * (1 - t) * t * mx + t * t * ex, qy = (1 - t) * (1 - t) * p.y + 2 * (1 - t) * t * my + t * t * ey, lf = hgt * 0.16 * (1 - t * 0.6); g.moveTo(qx - lf * 0.7, qy + lf * 0.5); g.lineTo(qx, qy); g.lineTo(qx + lf * 0.7, qy + lf * 0.5); } g.stroke(); }
+        }
+      } else { // a tussock (or rushes, taller and darker): a dark base and blades fanning out, the lit ones on the sun side
+        var k = kd === "rush" ? 7 + Math.floor(r * 4) : 5 + Math.floor(r * 4), lw = Math.max(0.42, hgt * (kd === "rush" ? 0.05 : 0.07)), tall = kd === "rush" ? 1.35 : 1;
+        g.fillStyle = c3(C[0], 0.9); g.beginPath(); g.ellipse(p.x, p.y - hgt * 0.1, hgt * 0.42, hgt * 0.16, 0, 0, 6.283); g.fill();
+        g.lineWidth = lw; g.lineCap = "round";
+        for (j = 0; j < k; j++) {
+          var a2 = -Math.PI / 2 + (j / (k - 1) - 0.5) * (kd === "rush" ? 0.9 : 1.5) + Math.sin(j * 7.1 + r * 40) * 0.15, l2 = hgt * tall * (0.65 + ((j * 37 + Math.floor(r * 97)) % 10) / 28);
+          g.strokeStyle = c3((Math.cos(a2) * sunL > 0) === (j % 3 > 0) ? C[1] : C[0]); g.beginPath(); g.moveTo(p.x + (j - k / 2) * lw * 0.5, p.y); g.quadraticCurveTo(p.x + Math.cos(a2) * l2 * 0.4, p.y + Math.sin(a2) * l2 * 0.6, p.x + Math.cos(a2) * l2, p.y + Math.sin(a2) * l2 * 0.9 + (Math.abs(a2 + Math.PI / 2) > 0.5 ? hgt * 0.15 : 0)); g.stroke();
+        }
+      }
+    });
+  }
+  /** 1.15: a dry-stone wall over the ground: pts in ground units; stone by stone near by, a grey line with a lit coping far off. */
+  function drystone(g, pts, zh, haze, hgt) {
+    var sky = rgb(pal.sky[2]), Sd = rgb(tone("#6e6a62")), Sl = rgb(tone("#b4b0a4")), Sm = rgb(tone("#8f8b80")), i, j, sv = seed; seed = 71;
+    function c3(a, f) { return "rgb(" + Math.round(a[0] + (sky[0] - a[0]) * f) + "," + Math.round(a[1] + (sky[1] - a[1]) * f) + "," + Math.round(a[2] + (sky[2] - a[2]) * f) + ")"; }
+    var P = pts.map(function (q) { var p = spot.at(q[0], q[1], 1); p.f = 0.8 * (1 - Math.exp(-Math.max(0, q[1] - zh) / haze)); p.hw = Math.max(0.7, p.s * (hgt || 0.012)); p.off = p.x <= 1 || p.x >= W - 1; return p; }); // off: just outside the picture, so the wall runs on past its edge
+    for (i = 1; i < P.length; i++) {
+      var a = P[i - 1], b = P[i]; if (!(a.seen || b.seen) || !(a.seen || a.off) || !(b.seen || b.off)) continue;
+      g.fillStyle = "rgba(20,30,10," + 0.18 * (1 - a.f) + ")"; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(b.x, b.y + b.hw * 0.5); g.lineTo(a.x, a.y + a.hw * 0.5); g.closePath(); g.fill(); // shadow at its foot
+      g.fillStyle = c3(Sd, a.f); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(b.x, b.y - b.hw); g.lineTo(a.x, a.y - a.hw); g.closePath(); g.fill();
+      var len = Math.hypot(b.x - a.x, b.y - a.y), hw = (a.hw + b.hw) / 2;
+      if (hw > 1.6) { // the stones themselves, in rough courses
+        var st = Math.max(1.1, hw * 0.55), n = Math.ceil(len / st);
+        for (j = 0; j < n; j++) for (var c = 0; c < 2; c++) { var t = (j + rnd() * 0.5 + c * 0.5) / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, h0 = a.hw + (b.hw - a.hw) * t; g.fillStyle = c3(rnd() < 0.5 ? Sm : Sl, a.f); g.beginPath(); g.ellipse(x, y - h0 * (0.28 + c * 0.38), st * (0.42 + rnd() * 0.2), h0 * (0.13 + rnd() * 0.05), 0, 0, 6.283); g.fill(); }
+      }
+      g.strokeStyle = c3(Sl, a.f); g.lineWidth = Math.max(0.4, hw * 0.22); g.beginPath(); g.moveTo(a.x, a.y - a.hw); g.lineTo(b.x, b.y - b.hw); g.stroke(); // the lit coping along the top
+    }
+    seed = sv;
+  }
+  /**
    * Fields on real ground: gives the field at a point: { e: how near its edge (below 1: on the wall or hedge), r: its own
    * number, u, v }. Cells sx by sz units, turned and bent like real old fields.
    */
@@ -2024,10 +2112,10 @@
     var o = hiLayer(), g = o.g, bottom = crest + H * 0.08, z0 = 500 * u / (bottom - hz), topY = hz - 70 * u, i;
     function ht(X, Z) { var n = fbm(X * 0.03 + 7.1, Z * 0.036 + 3.2, 3), up = smooth((Z - 11) / 34); return up * (0.4 + n * 5.4) - 0.25 * smooth((Z - 8) / 4) * (1 - up) + (vnoise(X * 0.2 + 4, Z * 0.2) - 0.5) * 0.36 + (vnoise(X * 0.9, Z * 0.9) - 0.5) * 0.05; }
     var Gr = seasonPick("#a4a666", "#aaa866", "#b09a5c", "#b09c6c"), Gg = seasonPick("#8ea656", "#94a258", "#96944e", "#8f8c5a"), He = seasonPick("#6e5a44", "#8e5f8a", "#7c5668", "#5e4a3c"), Br = seasonPick("#7f8a42", "#6a8a3e", "#ac6430", "#9a5c34"), Rk = rgb(tone("#aeaca4")), Pt = rgb(tone("#4e4434"));
-    relief(g, { h: ht, eye: 1, z0: z0, z1: 95, haze: 66, top: topY, bottom: bottom, col: function (X, Z, h, sl, li, out, xp, zp) {
+    relief(g, { h: ht, grass: 1.0, eye: 1, z0: z0, z1: 95, haze: 66, top: topY, bottom: bottom, col: function (X, Z, h, sl, li, out, xp, zp) {
       var a = fbm(X * 0.16 + 3, Z * 0.13, 4), b = fbm(X * 0.22 + 21, Z * 0.2 + 4, 4), fine = vnoise(X * 6, Z * 3.4), t = 0.9 + fine * 0.2, wet = smooth((0.4 - vnoise(X * 0.11, Z * 0.11 + 30)) * 5) * (h < 0.4 ? 1 : 0.3);
       set3(out, Gr, t); lerp3(out, Gg, smooth((b - 0.4) * 4) * 0.8); lerp3(out, Pt, wet * 0.3);
-      lerp3(out, He, smooth((a - 0.53) * 9) * (0.72 + fine * 0.3)); lerp3(out, Br, smooth((b - 0.6) * 10) * smooth((sl - 0.02) * 14) * 0.85);
+      lerp3(out, He, smooth((a + (vnoise(X * 2.3 + 40, Z * 2.3) - 0.5) * 0.14 - 0.53) * 11) * (0.72 + fine * 0.3)); // ragged edges, like real heather patches lerp3(out, Br, smooth((b - 0.6) * 10) * smooth((sl - 0.02) * 14) * 0.85);
       if (vnoise(X * 3.1, Z * 2.6) > 0.93 && b < 0.5) set3(out, Rk, 0.85 + fine * 0.3); // boulders in the grass
     } });
     var tops = []; for (i = 0; i < 260; i++) { var Z = 24 + (i % 20) * 1.7, X = ((i * 0.618) % 1 - 0.5) * W / (500 * u) * Z * 0.92; tops.push([ht(X, Z), X, Z]); }
@@ -2035,7 +2123,39 @@
     tops.forEach(function (t) { if (done.length >= (wide ? 3 : 2)) return; var p = spot.at(t[1], t[2], 1); if (!p.seen || p.y > hz - 4 * u) return; if (done.some(function (q) { return Math.abs(q - p.x) < W * 0.26; })) return; done.push(p.x); tor(g, p.x, p.y + 1.6 * u, p.s * 0.044); });
     var tr = []; for (i = 0; i <= 44; i++) tr.push([-2.2 + i * 0.13 + Math.sin(i * 0.24) * 1.1, z0 + 0.3 + i * 0.52]); groundLine(g, tr, airAt("#c2b69a", 14, z0, 66), 0.2, 0.4); // a track over the hill
     var st = []; for (i = 0; i <= 50; i++) st.push([2.8 + Math.sin(i * 0.4) * 0.5 + Math.sin(i * 0.17) * 0.9 - i * 0.02, z0 + 0.2 + i * 0.27]); groundLine(g, st, airAt("#6e6248", 10, z0, 66), 0.4, 0.4); groundLine(g, st, rgba(pal.sky[2], scene.night ? 0.5 : 0.85), 0.26, 0.3);
-    var wl = []; for (i = 0; i <= 80; i++) wl.push([-9 + i * 0.27, 17 + Math.sin(i * 0.11) * 1.6 + i * 0.05]); groundLine(g, wl, airAt("#8e8a80", 18, z0, 66), 0.045, 0.7);
+    // 1.15: dry-stone walls: an old newtake wall across the slope and another climbing it, stone by stone where near enough
+    function wz(X) { return 18.4 + Math.sin(X * 0.42) * 1.5 + X * 0.12; }
+    var wx = W / (1000 * u) * 24, wl = [], wl2 = []; for (i = 0; i <= 110; i++) { var wX = -wx + i * wx / 55; wl.push([wX, wz(wX)]); }
+    for (i = 0; i <= 50; i++) wl2.push([-3.2 - i * 0.05 + Math.sin(i * 0.2) * 0.35, wz(-3.2) + i * 0.38]);
+    groundPlants(g, { n: wide ? 2600 : 1600, z0: z0 * 4.2, z1: 48, sd: 141, haze: 66, zh: z0, size: 1.1, cols: { tuft: [seasonPick("#7f8f4a", "#8a9450", "#9a8a4a", "#8a8058"), seasonPick("#c8c08a", "#d2c68e", "#d0b070", "#c4b48c")], bush: [seasonPick("#5e4c3e", "#6c4a66", "#6c4a58", "#4e4036"), seasonPick("#7e6a56", "#8e6488", "#8a6474", "#6a5848"), scene.season === "summer" ? rgb(tone("#b07ab0")) : null], rock: [rgb(tone("#9a988e")), rgb(tone("#cfccc2"))] },
+      kind: function (X, Z, r) { if (ht(X, Z) > 3.2) return null; var hea = smooth((fbm(X * 0.16 + 3, Z * 0.13, 4) + (vnoise(X * 2.3 + 40, Z * 2.3) - 0.5) * 0.14 - 0.53) * 11) > 0.5; return r < 0.06 ? "rock" : hea ? (r < 0.8 ? "bush" : null) : r < 0.65 ? "tuft" : null; } });
+    drystone(g, wl2, z0, 66, 0.15); drystone(g, wl, z0, 66, 0.15);
+    // 1.15: thousands of grass tussocks and heather clumps, each its real size for how far away it is, so the moor has depth
+    var tg = [seasonPick("#7f8f4a", "#8a9450", "#9a8a4a", "#8a8058"), seasonPick("#c8c08a", "#d2c68e", "#d0b070", "#c4b48c")], th = [seasonPick("#5e4c3e", "#7c4f78", "#6c4a58", "#4e4036"), seasonPick("#7e6a56", "#a676a0", "#8a6474", "#6a5848")];
+    var sunL = spot.sunX == null || spot.sunX >= W / 2 ? 1 : -1;
+    scatter(wide ? 2600 : 1700, z0 + 0.3, z0 * 4.5, 133, function (X, Z, r) { return ht(X, Z) < 3; }, function (p, X, Z, r) {
+      var hgt = p.s * (0.11 + r * 0.1); if (hgt < 1) return;
+      var fog = 0.8 * (1 - Math.exp(-Math.max(0, Z - z0) / 66)), sky = rgb(pal.sky[2]);
+      function c3(a, f) { return "rgb(" + Math.round(a[0] + (sky[0] - a[0]) * fog * f) + "," + Math.round(a[1] + (sky[1] - a[1]) * fog * f) + "," + Math.round(a[2] + (sky[2] - a[2]) * fog * f) + ")"; }
+      var hea = smooth((fbm(X * 0.16 + 3, Z * 0.13, 4) + (vnoise(X * 2.3 + 40, Z * 2.3) - 0.5) * 0.14 - 0.53) * 11) > 0.5;
+      if (hea) { // a heather bush: a few rounded sprigs, dark below, flowering where the sun catches the top
+        var nd = 4 + Math.floor(r * 3);
+        g.fillStyle = c3(th[0], 1); g.beginPath();
+        for (var j = 0; j < nd; j++) { var ox = (Math.sin(j * 2.4 + r * 50) * 0.55) * hgt, oy = -hgt * (0.15 + 0.2 * Math.abs(Math.cos(j * 1.7 + r * 30))), rr2 = hgt * (0.28 + 0.12 * Math.sin(j * 3.3 + r * 9) ); g.moveTo(p.x + ox + rr2, p.y + oy); g.ellipse(p.x + ox, p.y + oy, rr2, rr2 * 0.7, 0, 0, 6.283); }
+        g.fill();
+        g.fillStyle = c3(th[1], 1); g.beginPath();
+        for (j = 0; j < nd * 3; j++) { var fx = p.x + (Math.sin(j * 5.1 + r * 70) * 0.6 + sunL * 0.12) * hgt, fy = p.y - hgt * (0.3 + 0.25 * Math.abs(Math.sin(j * 2.9 + r * 11))), fr = Math.max(0.35, hgt * 0.08); g.moveTo(fx + fr, fy); g.arc(fx, fy, fr, 0, 6.283); }
+        g.fill();
+      } else { // a tussock of moor grass: a dark green base and pale straw blades fanning out
+        var k = 5 + Math.floor(r * 4), lw = Math.max(0.45, hgt * 0.07);
+        g.fillStyle = c3(tg[0], 1); g.beginPath(); g.ellipse(p.x, p.y - hgt * 0.12, hgt * 0.45, hgt * 0.18, 0, 0, 6.283); g.fill();
+        g.lineWidth = lw; g.lineCap = "round";
+        for (var j = 0; j < k; j++) {
+          var an = -Math.PI / 2 + (j / (k - 1) - 0.5) * 1.5 + Math.sin(j * 7.1 + r * 40) * 0.15, ln = hgt * (0.65 + ((j * 37 + Math.floor(r * 97)) % 10) / 28);
+          g.strokeStyle = c3(j % 2 ? tg[1] : tg[0], 1); g.beginPath(); g.moveTo(p.x + (j - k / 2) * lw * 0.5, p.y); g.quadraticCurveTo(p.x + Math.cos(an) * ln * 0.4, p.y + Math.sin(an) * ln * 0.6, p.x + Math.cos(an) * ln, p.y + Math.sin(an) * ln * 0.9 + (Math.abs(an + Math.PI / 2) > 0.5 ? hgt * 0.15 : 0)); g.stroke();
+        }
+      }
+    });
     var tc = scene.season === "winter" ? ["#5e5248"] : scene.season === "autumn" ? ["#8a6a34", "#7a6e3a"] : ["#4e6a38", "#5a763e"];
     scatter(120, z0, 40, 41, function (X, Z, r) { return ht(X, Z) < 1.4 && r < 0.3; }, function (p, X, Z, r) { farTree(g, p.x, p.y + 0.4, p.s * 0.012 * (0.7 + r), airAt(tc[Math.floor(r * 91) % tc.length], Z, z0, 60)); });
     scatter(46, z0 + 0.6, 26, 87, function (X, Z, r) { return r < 0.7; }, function (p, X, Z, r) { if (r < 0.14) sheep(g, p.x, p.y, p.s * 0.012, true); else sheep(g, p.x, p.y, clamp(p.s * 0.0085, 0.26, 1.2)); }); // sheep and a few ponies
@@ -2073,10 +2193,11 @@
     function ridge(X, Z) { var a = 0, f = 1, m = 0.5, w = 1; for (var k = 0; k < 5; k++) { var n = 1 - Math.sqrt(Math.pow(2 * vnoise(X * f + k * 7.7, Z * f + k * 3.1) - 1, 2) + 0.012); n = n * (0.45 + 0.55 * n) * w; a += n * m; w = clamp(n * 1.5, 0, 1); f *= 2.05; m *= 0.4; } return a; }
     function ht(X, Z) {
       var side = Math.abs(X - mid(Z)) - (3.6 + 2.2 * vnoise(Z * 0.14, X > 0 ? 3 : 8)) * (Z < 40 ? 1 : 1), sd = smooth(side / 13), end = smooth((Z - 37) / 26), m = 1 - (1 - sd) * (1 - end), near = smooth((Z - 10.2) / 3.4);
-      return -0.1 * near + (1 - near) * (0.02 + 0.22 * vnoise(X * 0.3, Z * 0.4)) + m * (2 + 10.4 * ridge(X * 0.052 + 1.3, Z * 0.05 + 2.4)) * (0.35 + 0.65 * smooth(Z / 30)) + (m > 0.04 ? (vnoise(X * 1.3, Z * 1.3) - 0.5) * 0.3 * Math.min(1, m * 3) : 0);
+      var lft = smooth((mid(Z) - X - 2) / 6); // 1.15: the near (left) fellside gets its own crags and gullies, like the far side
+      return -0.1 * near + (1 - near) * (0.02 + 0.22 * vnoise(X * 0.3, Z * 0.4)) + m * (2 + 10.4 * ridge(X * 0.052 + 1.3, Z * 0.05 + 2.4)) * (0.35 + 0.65 * smooth(Z / 30)) + (m > 0.04 ? (vnoise(X * 1.3, Z * 1.3) - 0.5) * 0.3 * Math.min(1, m * 3) + lft * m * 2.9 * (ridge(X * 0.23 + 7.3, Z * 0.2 + 1.1) - 0.3) * smooth((Z - 11) / 8) : 0);
     }
     var Gr = seasonPick("#86aa52", "#86a850", "#9aa052", "#94985e"), Bk = seasonPick("#9a9456", "#7f9a48", "#a8703a", "#9c6a42"), Hi = seasonPick("#9a9a66", "#98a062", "#a2925c", "#9a8f66"), Rk = rgb(tone("#92908e")), Rd = rgb(tone("#5e5c60")), Sr = rgb(tone("#a7a29a")), Sn = rgb(scene.night ? "#8796ae" : "#fafcff"), Wl = rgb(tone("#a5a298")), Wd = rgb(tone("#34502f")), fo = {}, line = snowy ? 0.4 : s === "winter" ? 4.6 : s === "spring" ? 8.6 : 99;
-    relief(g, { h: ht, eye: 1, z0: z0, z1: 118, step: 0.009, haze: 88, relief: 1.15, top: topY, bottom: bottom, water: -0.06, waterCol: tone(mixH(pal.water[1], "#3e5a66", scene.night ? 0.2 : 0.5)), snow: snowy, col: function (X, Z, h, sl, li, out, xp, zp) {
+    relief(g, { h: ht, eye: 1, z0: z0, z1: 118, step: 0.009, haze: 88, relief: 1.15, top: topY, bottom: bottom, water: -0.06, grass: 0.85, grassAt: function (X, Z, h) { return Z < 15 ? 1 - smooth((h - 0.25) * 4) : 0; }, waterCol: tone(mixH(pal.water[1], "#3e5a66", scene.night ? 0.2 : 0.5)), snow: snowy, col: function (X, Z, h, sl, li, out, xp, zp) {
       var fine = vnoise(X * 4.5, Z * 3.2 + h * 3), n = fbm(X * 0.28 + 5, Z * 0.28 + h * 0.2, 4), t = 0.92 + fine * 0.16;
       if (Z < 13.5) { fieldAt(X, Z, 2.3, 1.7, xp, zp, 0.034, fo); if (fo.e < 1) { set3(out, Wl, 0.86 + fine * 0.24); return; } }
       set3(out, Gr, t); lerp3(out, Bk, smooth((h - 0.35 + (n - 0.5) * 3) * 1.1) * 0.9); lerp3(out, Hi, smooth((h - 3.2 + (n - 0.5) * 4) * 0.5));
@@ -2091,6 +2212,10 @@
     if (pts.length > 3) { spot.fall = pts.map(function (p) { return [p.x, p.y]; }); g.strokeStyle = scene.night ? "rgba(170,186,214,.5)" : "rgba(255,255,255,.8)"; g.lineCap = "round"; for (i = 1; i < pts.length; i++) { g.lineWidth = Math.max(0.5, pts[i].s * 0.055); g.beginPath(); g.moveTo(pts[i - 1].x, pts[i - 1].y); g.lineTo(pts[i].x, pts[i].y); g.stroke(); } }
     var tc = treeCols();
     scatter(900, z0, 44, 23, function (X, Z, r) { var h = ht(X, Z); if (h < 0) return false; var n = fbm(X * 0.28 + 5, Z * 0.28 + h * 0.2, 4); return Z < 13 ? r < 0.05 : h < 1.7 && n < 0.45 ? r < 0.9 : h < 0.5 ? r < 0.3 : false; }, function (p, X, Z, r) { var con = r * 53 % 1 < 0.32; farTree(g, p.x, p.y + 0.4, clamp(p.s * (con ? 0.0135 : 0.016) * (0.7 + (r * 37 % 1) * 0.6), 0.16, 1.5), airAt(con ? "#33502f" : tc[Math.floor(r * 91) % tc.length], Z, z0, 70), con); });
+    // 1.15: the valley floor: tussocks, rushes by the water, bracken, gorse and boulders, each its true size
+    var vpc = { tuft: [seasonPick("#5e8236", "#5c8034", "#7a7a3a", "#6c6c44"), seasonPick("#a6c462", "#aac060", "#c4b064", "#aaa476")], rush: [rgb(tone("#3e5a2a")), rgb(tone("#7e9a48"))], fern: [seasonPick("#4e7a32", "#3e6a2c", "#8a4a24", "#6e4a30"), seasonPick("#86b04c", "#74a244", "#c8803a", "#a06c42")], bush: [rgb(tone("#3e5a2c")), rgb(tone("#5e7e3c")), s === "winter" ? null : rgb(tone("#f0c830"))], rock: [rgb(tone("#7a7876")), rgb(tone("#b4b2ac"))] };
+    groundPlants(g, { n: wide ? 1800 : 1100, z0: z0 + 0.15, z1: 14, sd: 311, cols: vpc, haze: 88, zh: z0, size: 0.85, kind: function (X, Z, r) { var h = ht(X, Z); if (h < -0.04 || h > 0.6) return null; fieldAt(X, Z, 2.3, 1.7, 0, 0, 0.034, fo); if (fo.e < 1.4) return null; var n = vnoise(X * 0.4 + 3, Z * 0.4); return r < 0.05 ? "rock" : h < 0.06 && r < 0.4 ? "rush" : r < 0.1 && n > 0.5 ? "bush" : n > 0.58 && r < 0.6 ? "fern" : r < 0.55 ? "tuft" : null; } });
+    groundPlants(g, { n: wide ? 2600 : 1700, z0: 14, z1: 46, sd: 313, cols: vpc, haze: 88, zh: z0, size: 1.5, kind: function (X, Z, r) { if (X > mid(Z) - 2) return null; var h = ht(X, Z); if (h < 0.25 || h > 9) return null; var n = vnoise(X * 0.35 + 13, Z * 0.3); return n > 0.6 ? (r < 0.55 ? "rock" : null) : n < 0.42 ? (r < 0.7 ? "fern" : null) : r < 0.08 ? "rock" : r < 0.5 ? "tuft" : null; } }); // outcrops, bracken and rough grass up the near fellside
     scatter(70, z0 + 0.5, 12, 87, function (X, Z, r) { return ht(X, Z) > 0.03 && r < 0.6; }, function (p) { sheep(g, p.x, p.y, clamp(p.s * 0.0085, 0.3, 1.3)); });
     var fm = spot.at(wide ? -4 : -1.9, 9.4, 1); [-1, 0, 1].forEach(function (e) { farTree(g, fm.x + e * 11 * u, fm.y - 0.6 * u, (1 + e * 0.14) * u, tone(tc[0])); }); cottage(g, fm.x, fm.y + 1.6 * u, fm.s * 0.0135, "#eeeae0"); // a white farm by the lake
     endFar(o, g, topY);
@@ -2102,16 +2227,23 @@
     function crown(X, Z, sz) { var a = X / sz + (Math.floor(Z / sz) % 2) * 0.5, b = Z / sz, ca = Math.floor(a), cb = Math.floor(b), jx = hash(ca * 3, cb * 5) - 0.5, dx = a - ca - 0.5 - jx * 0.4, dz = b - cb - 0.5 - (hash(ca, cb * 7) - 0.5) * 0.4; return { r: Math.max(0, 1 - (dx * dx + dz * dz) * 3.4), k: hash(ca * 7 + 1, cb * 11 + 3), c: hash(ca * 5 + 2, cb * 3 + 8) }; }
     function ht(X, Z) { var e = smooth((Z - 14.5 + (vnoise(X * 0.35, 4) - 0.5) * 5) / 1.2); if (!e) return land(X, Z); var c = crown(X, Z, 0.34); return land(X, Z) + e * (0.13 + 0.17 * Math.sqrt(c.r) * (0.7 + 0.6 * c.k) + (vnoise(X * 11, Z * 11) - 0.5) * 0.03); }
     var pc = (s === "autumn" ? ["#a8682a", "#c48a30", "#8a5428", "#7a7034", "#3a5836", "#c27a2c"] : s === "winter" ? ["#75655c", "#6a5b54", "#806f64", "#3a5638", "#2f4a34"] : s === "spring" ? ["#7cae48", "#66983e", "#92bf58", "#44703a", "#5a8c3e"] : ["#4e7e3a", "#43702f", "#5d8c42", "#335c33", "#3d6a38"]).map(function (c) { return rgb(tone(c)); }), Gl = seasonPick("#92bc58", "#94ae58", "#a89c54", "#968e60"), Fe = seasonPick("#7a9a44", "#5e8a3c", "#a4642e", "#8e5c36");
-    relief(g, { h: ht, eye: 1, z0: z0, z1: 90, step: 0.008, haze: 50, relief: 0.62, top: topY, bottom: bottom, col: function (X, Z, h, sl, li, out) {
+    function glade(X, Z) { return smooth((Z - 14.5 + (vnoise(X * 0.35, 4) - 0.5) * 5) / 1.2); }
+    relief(g, { h: ht, eye: 1, z0: z0, z1: 90, step: 0.008, haze: 50, relief: 0.62, top: topY, bottom: bottom, grass: 0.9, grassAt: function (X, Z) { return 1 - smooth((glade(X, Z) - 0.15) * 4); }, col: function (X, Z, h, sl, li, out) {
       var e = smooth((Z - 14.5 + (vnoise(X * 0.35, 4) - 0.5) * 5) / 1.2), fine = vnoise(X * 7, Z * 5);
-      if (e < 0.4) { var b = fbm(X * 0.5, Z * 0.5, 3); set3(out, Gl, 0.9 + fine * 0.18); lerp3(out, Fe, smooth((b - 0.5) * 7) * 0.8); return; }
+      if (e < 0.1) { var b = fbm(X * 0.5, Z * 0.5, 3); set3(out, Gl, 0.9 + fine * 0.18); lerp3(out, Fe, smooth((b - 0.5) * 7) * 0.32); return; } // 1.15: the bracken is now real plants (below), only a hint of it in the colour
       var c = crown(X, Z, 0.34), stand = vnoise(X * 0.13 + 6, Z * 0.13), n = pc.length, ix = stand > 0.66 ? n - 1 - Math.floor(c.c * 1.99) % 2 : Math.floor(c.c * (n - 1) * 0.999), t = 0.66 + 0.4 * c.r + (fine - 0.5) * 0.2; set3(out, pc[ix], t);
     } });
     var lf = treeCols(), k; // the glade's edge: trees in ranks, taller as they come nearer
+    // 1.15: the glade floor gets tussocks, bracken, a few hawthorns and stones, drawn between the ranks of trees so each stands in its place
+    var gpc = { tuft: [seasonPick("#5f8a3a", "#5e843a", "#7e7a40", "#6e6c4a"), seasonPick("#a8c868", "#b0c46a", "#c0b06a", "#a8a07a")], fern: [rgb(tone(mixH(s === "autumn" || s === "winter" ? "#7a4a26" : "#3e6a2e", "#000000", 0))), seasonPick("#7aa648", "#6e9a40", "#c47a36", "#a06a40")], bush: [seasonPick("#3e6232", "#3a5c30", "#7a5a2e", "#5a4c40"), seasonPick("#5e8a44", "#557e3e", "#a07a3a", "#706050"), s === "spring" ? rgb("#f4f0e8") : s === "autumn" ? rgb(tone("#b02a20")) : null], rock: [rgb(tone("#8a8880")), rgb(tone("#bcbab2"))] };
+    function gk(X, Z, r) { if (glade(X, Z) > 0.3) return null; var b = fbm(X * 0.5, Z * 0.5, 3); return r < 0.04 ? "rock" : r < 0.09 ? "bush" : b > 0.52 && r < 0.75 ? "fern" : r < 0.62 ? "tuft" : null; }
+    var gTop = 15.2;
     [[13.6, 46, 0.0225], [11.2, 24, 0.0235], [8.8, 12, 0.0245]].forEach(function (r, j) {
-      seed = 13 + j; var n = Math.round(r[1] * (wide ? 1.7 : 1)); for (k = 0; k < n; k++) { var X = ((k + rnd()) / n - 0.5) * 1.06 * W / (500 * u) * r[0], fx = X * 500 * u / r[0] / W + 0.5, r2 = rnd(); if (j && Math.abs(fx - (wide ? 0.46 : 0.6)) < (j === 1 ? 0.13 : 0.24)) continue; var p = spot.at(X, r[0] + rnd() * 1.4, 0), con = r2 < 0.34; farTree(g, p.x, p.y + 0.5, p.s * r[2] * (0.75 + rnd() * 0.5) * (con ? 0.95 : 1), airAt(con ? "#33532f" : lf[k % lf.length], r[0], z0, 60), con); }
+      groundPlants(g, { n: Math.round((wide ? 1500 : 900) * Math.log(gTop / (r[0] + 0.7)) / Math.log(15.2 / z0)), z0: r[0] + 0.7, z1: gTop, sd: 301 + j, kind: gk, cols: gpc, haze: 50, zh: z0, size: 0.9 }); gTop = r[0] + 0.7;
+      seed = 13 + j; var n = Math.round(r[1] * (wide ? 1.7 : 1)); for (k = 0; k < n; k++) { var X = ((k + rnd()) / n - 0.5) * 1.06 * W / (500 * u) * r[0], fx = X * 500 * u / r[0] / W + 0.5, r2 = rnd(); if (j && Math.abs(fx - (wide ? 0.46 : 0.6)) < (j === 1 ? 0.13 : 0.24)) continue; var p = spot.at(X, r[0] + rnd() * 1.4, 0), con = r2 < 0.34; g.fillStyle = "rgba(20,34,16," + (scene.night ? 0.12 : 0.22) + ")"; g.beginPath(); g.ellipse(p.x - 0.8 * p.s * r[2], p.y + 0.8, p.s * r[2] * 4.2, Math.max(0.6, p.s * r[2] * 0.9), 0, 0, 6.283); g.fill(); farTree(g, p.x, p.y + 0.5, p.s * r[2] * (0.75 + rnd() * 0.5) * (con ? 0.95 : 1), airAt(con ? "#33532f" : lf[k % lf.length], r[0], z0, 60), con); }
       if (j < 2) veil2(g, hz + 500 * u / r[0] - 20 * u, hz + 500 * u / r[0] + 8 * u, j ? 0.07 : 0.14);
     });
+    groundPlants(g, { n: Math.round((wide ? 1500 : 900) * Math.log(gTop / z0) / Math.log(15.2 / z0)), z0: z0, z1: gTop, sd: 309, kind: gk, cols: gpc, haze: 50, zh: z0, size: 0.9 });
     endFar(o, g, topY);
   }
   function veil2(g, y0, y1, a) { var v = g.createLinearGradient(0, y0, 0, y1); v.addColorStop(0, rgba(pal.sky[2], 0)); v.addColorStop(0.6, rgba(pal.sky[2], a)); v.addColorStop(1, rgba(pal.sky[2], 0)); g.fillStyle = v; g.fillRect(0, y0, W, y1 - y0); } // mist lying between the trees
@@ -2130,7 +2262,7 @@
     }
     var Tf = seasonPick("#8fbc58", "#9ab45c", "#a49c5a", "#969a60"), Td = seasonPick("#6e9a46", "#76923f", "#8a7e44", "#7c7a4a"), Gz = rgb(tone("#c8b03a")), Rk = rgb(tone(cliffs ? "#8d8478" : "#a89a84")), Rd = rgb(tone("#4d4844")), Rl = rgb(tone(cliffs ? "#b5a990" : "#ccbd9f")), Wt = rgb(tone("#332f2e")), fo = {}, Wl = rgb(tone("#7e8a5a"));
     if (far2Land()) terrain(g, [{ top: only(rline(hz - H * 0.005, H * 0.016, 4, 9.1, 3), W * 0.66, W * 1.2, W * 0.07), depth: H * 0.02, haze: 0.6, bottom: hz + 1.2, tex: texSmooth(tone("#7c94a0"), 0.06) }], hz - H * 0.03, hz + 2);
-    relief(g, { h: ht, eye: E, z0: z0, z1: 105, step: 0.0055, haze: 92, relief: 1.1, top: topY, bottom: bottom, sea: true, col: function (X, Z, h, sl, li, out, xp, zp) {
+    relief(g, { h: ht, eye: E, z0: z0, z1: 105, step: 0.0055, haze: 92, relief: 1.1, top: topY, bottom: bottom, sea: true, grass: cliffs ? 0.85 : 0, grassAt: function (X, Z, h, sl) { return h > 0.5 ? 1 - smooth((sl - 0.5) * 3) : 0; }, col: function (X, Z, h, sl, li, out, xp, zp) {
       var n = fbm(X * 0.8 + 5, Z * 0.8 + h, 4), fine = vnoise(X * 6 + h * 9, Z * 6 + h * 5), rock = smooth((sl - 0.72 + (n - 0.5) * 1.3) * 3);
       if (rock < 1) { set3(out, Tf, 0.92 + fine * 0.16); lerp3(out, Td, smooth((n - 0.42) * 6) * 0.8); if (h > 1.4 && sl < 0.35) { fieldAt(X, Z, 3, 2.6, xp, zp, 0.05, fo); if (fo.e < 1) lerp3(out, Wl, 0.7); } if (n > 0.64 && scene.season !== "winter" && cliffs) lerp3(out, Gz, 0.35); }
       if (rock > 0) { // beds of rock, tilted, with plants on the ledges and a dark wet foot
@@ -2140,6 +2272,10 @@
     } });
     function far2Land() { return !scene.fog; }
     var tc = treeCols(); // life on the land: a coast path, sheep, a farm set back in its fields, a lighthouse on the far point
+    if (cliffs) { // 1.15: the cliff top: gorse in flower, cushions of thrift and tussocks over the turf
+      var cpc = { tuft: [seasonPick("#5e8a3a", "#66883c", "#7e7a40", "#6e6e4a"), seasonPick("#acd06a", "#b6ca6c", "#c6b46a", "#acaa7c")], gorse: [rgb(tone("#3e5a2a")), rgb(tone("#5a7a38")), scene.season === "winter" ? rgb(tone("#c8a830")) : rgb(tone("#f4cc2c"))], thrift: [rgb(tone("#5a7a3e")), rgb(tone("#7a9a52")), scene.season === "spring" || scene.season === "summer" ? rgb(tone("#ec8ab4")) : null], rock: [rgb(tone("#8d8478")), rgb(tone("#c2b8a4"))] };
+      groundPlants(g, { n: wide ? 1600 : 1000, z0: 16, z1: 75, sd: 317, cols: cpc, shape: { gorse: "bush", thrift: "bush" }, haze: 92, zh: z0, size: 0.75, kind: function (X, Z, r) { var e = edge(Z) - X; if (e < 0.9) return null; var h = ht(X, Z); if (h < 1.1) return null; var n = vnoise(X * 0.5 + 9, Z * 0.5); return r < 0.03 ? "rock" : n > 0.55 && r < 0.22 ? "gorse" : r < 0.3 ? "thrift" : r < 0.7 ? "tuft" : null; } });
+    }
     if (cliffs) { var pa = []; for (i = 0; i < 40; i++) pa.push([edge(18 + i) - 3.2 + Math.sin(i * 0.5) * 0.3, 18 + i]); groundLine(g, pa, airAt("#cdbf9e", 30, z0, 92), 0.09, 0.6); }
     scatter(130, 18, 70, 87, function (X, Z, r) { return edge(Z) - X > 4 && r < 0.5; }, function (p) { sheep(g, p.x, p.y, clamp(p.s * 0.009, 0.24, 1)); });
     var bz = cliffs ? 27 : 46, bx = edge(bz) - (cliffs ? 6 : 7.5), bp = spot.at(bx, bz, 1); if (bp.seen && bp.x > -10 * u) { [-1, 1].forEach(function (e) { farTree(g, bp.x + e * bp.s * 0.3, bp.y, bp.s * 0.014, airAt(tc[0], bz, z0, 90)); }); cottage(g, bp.x, bp.y + 1, bp.s * 0.0125, "#f0ebe0"); }
@@ -2184,11 +2320,37 @@
     grain(g, 0, topY, W, crest - topY, 0.015);
     L.far = o.c; L.farBand = [topY, crest + H * 0.07];
   }
+  /**
+   * 1.15: a reed bed like the Norfolk Broads: thousands of thin reed stems, each with a feathery plume leaning downwind,
+   * taller and further apart as they come nearer, drawn from the back to the front so the nearer ones stand in front.
+   */
+  function reedBed(g, y0, y1, n, sd) {
+    var sv = seed, s = scene.season, L0 = [], i; seed = sd;
+    var stem = [tone(s === "winter" ? "#b89a66" : s === "autumn" ? "#a8924e" : "#6f8c40"), tone(s === "winter" ? "#d2b886" : s === "autumn" ? "#c4a868" : "#8fa856"), tone(s === "winter" ? "#9a8050" : "#58703a")];
+    var plume = [tone(s === "spring" ? "#b8a07a" : s === "winter" ? "#d8c8a8" : "#8a6a6a"), tone(s === "spring" ? "#cdb892" : s === "winter" ? "#ece0c4" : "#a8848a"), tone(s === "summer" ? "#6e5560" : "#c0a882")];
+    var lean = (0.12 + windF() * 0.35) * (scene.wind ? 1 : 0.6);
+    for (i = 0; i < n; i++) { var x = rnd() * W, a = y0(x), b = y1(x), y = a + (b - a) * Math.pow(rnd(), 0.85); L0.push([y, x, rnd(), rnd(), rnd()]); }
+    L0.sort(function (p, q) { return p[0] - q[0]; });
+    g.lineCap = "round";
+    L0.forEach(function (t) {
+      var y = t[0], x = t[1], k = clamp((y - hz) / (crest - hz), 0.05, 1.2), h = (3 + 15 * k) * u * (0.7 + t[2] * 0.6), lw = Math.max(0.35, (0.25 + 0.55 * k) * u), le = lean + (t[3] - 0.5) * 0.18, tx = x + le * h, ty = y - h;
+      g.strokeStyle = stem[Math.floor(t[4] * 2.999)]; g.lineWidth = lw; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + le * h * 0.2, y - h * 0.6, tx, ty); g.stroke();
+      if (h > 4 * u && t[3] > 0.25) { // a leaf off the stem
+        g.lineWidth = lw * 0.9; g.beginPath(); g.moveTo(x + le * h * 0.1, y - h * 0.4); g.quadraticCurveTo(x + (le + 0.3) * h * 0.3, y - h * 0.55, x + (le + 0.5) * h * 0.45, y - h * 0.4); g.stroke();
+      }
+      if (t[2] > 0.2) { // the feathery plume, drooping downwind
+        var pr = h * (0.09 + t[3] * 0.05), ang = -Math.PI / 2 + le * 1.6 + 0.5;
+        g.fillStyle = plume[Math.floor(t[2] * 2.999)]; g.beginPath(); g.ellipse(tx + Math.cos(ang) * pr * 0.6, ty + Math.sin(ang) * pr * 0.6, pr, pr * 0.38, ang, 0, 6.283); g.fill();
+      }
+    });
+    seed = sv;
+  }
   function farWet() {
     var o = hiLayer(), g = o.g, s = scene.season;
     var r1 = rline(hz - H * 0.002, H * 0.014, 12, 5.1, 3);
     var reedC = [tone(s === "summer" ? "#8ea05a" : s === "spring" ? "#9ab060" : "#c8aa6e"), tone(s === "summer" ? "#a6b46a" : "#d8bc82"), tone("#7a8650")].map(rgb);
-    var reeds = function (x, y, dep, v, out) { var n = fbm(x * 0.5 / u, y * 0.05 / u, 2), m = fbm(x * 0.02 / u, y * 0.1 / u, 2), C = reedC[Math.floor(clamp(m * 1.7 - 0.2, 0, 0.999) * 3)], t = 0.75 + n * 0.5; out[0] = C[0] * t; out[1] = C[1] * t; out[2] = C[2] * t; };
+    // 1.15: the reed bed's ground colour: soft patches of different reeds and fine stems that get finer with distance (no hard stripes); the stems and plumes are drawn on top by reedBed
+    var reeds = function (x, y, dep, v, out) { var k = clamp((y - hz) / (crest - hz), 0.08, 1), n = vnoise(x * 0.7 / u / k + 3, y * 0.12 / u / k), m = fbm(x * 0.02 / u, y * 0.08 / u, 2), mf = clamp(m * 1.7 - 0.2, 0, 0.999) * 2, i0 = Math.floor(mf), f = mf - i0, A = reedC[i0], B = reedC[i0 + 1], t = 0.84 + n * 0.22 + (fbm(x * 0.09 / u, y * 0.2 / u, 2) - 0.5) * 0.2; for (var c = 0; c < 3; c++) out[c] = (A[c] + (B[c] - A[c]) * f) * t; };
     var ridges = [
       { top: r1, depth: H * 0.02, haze: 0.42, mist: 0.1, tex: texForest(s === "autumn") },
       { top: function () { return hz + 1; }, depth: crest - hz, haze: 0.03, lit: 0, tex: reeds }
@@ -2199,13 +2361,13 @@
     windpump(g, W * (wide ? 0.3 : 0.24), wt(W * 0.24) - 1, 0.75 * u);
     church(g, W * 0.8, hz + 1, 0.45 * u, false);
     seed = 47; for (var i = 0; i < 16; i++) { var ax = W * rnd(); farTree(g, ax, hz + 2.4 * u, (0.55 + rnd() * 0.5) * u, tone(treeCols()[i % 3])); }
-    reedClumps(g, wt, wide ? 40 : 20, 6 * u, 211); swan(g, W * 0.42, wt(W * 0.42) + (wb(W * 0.42) - wt(W * 0.42)) * 0.62, 1 * u, 1); swan(g, W * 0.46, wt(W * 0.46) + (wb(W * 0.46) - wt(W * 0.46)) * 0.7, 1.05 * u, 1);
+    reedBed(g, function () { return hz + 2; }, function (x) { return wt(x) + 1; }, wide ? 1400 : 800, 209); reedClumps(g, wt, wide ? 14 : 7, 6 * u, 211); swan(g, W * 0.42, wt(W * 0.42) + (wb(W * 0.42) - wt(W * 0.42)) * 0.62, 1 * u, 1); swan(g, W * 0.46, wt(W * 0.46) + (wb(W * 0.46) - wt(W * 0.46)) * 0.7, 1.05 * u, 1);
     // a sailing boat on the broad, seen over the reeds
     var bx = W * (wide ? 0.55 : 0.62), by = wt(bx) + (wb(bx) - wt(bx)) * 0.4;
     g.fillStyle = tone(scene.night ? "#6a7080" : "#f8f6f0"); g.beginPath(); g.moveTo(bx, by - 2 * u); g.lineTo(bx, by - 22 * u); g.lineTo(bx + 11 * u, by - 3 * u); g.closePath(); g.fill();
     g.fillStyle = tone("#4a3a30"); g.fillRect(bx - 6 * u, by - 2 * u, 18 * u, 2.4 * u);
     grain(g, 0, topY, W, crest - topY, 0.015);
-    reedClumps(g, function (x) { return wb(x) + 2 * u; }, wide ? 60 : 30, 10 * u, 223); reedClumps(g, function (x) { return wb(x) + (crest - wb(x)) * 0.5; }, wide ? 60 : 30, 15 * u, 227);
+    reedBed(g, function (x) { return wb(x) - 1; }, function () { return crest + 4 * u; }, wide ? 3600 : 2000, 221); reedClumps(g, function (x) { return wb(x) + 2 * u; }, wide ? 16 : 8, 10 * u, 223); reedClumps(g, function (x) { return wb(x) + (crest - wb(x)) * 0.5; }, wide ? 16 : 8, 15 * u, 227);
     spot.water = { y0: wt(W / 2), y1: wb(W / 2) - 2 };
     L.far = o.c; L.farBand = [topY, crest + H * 0.07];
   }
@@ -2535,8 +2697,12 @@
       g.lineTo(hx2 + (hx - hx2) * 0.12, hy2 + dp2); g.bezierCurveTo(hx2 + (hx - hx2) * 0.16, hy2 + dp2 * 0.3, hx + (hx2 - hx) * 0.2, hy + dp * 0.28, hx + (hx2 - hx) * 0.1, hy + dp); g.lineTo(hx, hy + dp); g.closePath(); g.fill();
       g.fillStyle = "rgba(8,18,28,.35)"; g.beginPath(); g.ellipse((hx + hx2) / 2 - 4 * p.z, (hy + dp + hy2 + dp2) / 2, 7 * p2.z, 1.4 * p2.z, 0, 0, 6.283); g.fill();
     }
-    g.fillStyle = airy("#77787a", 0.05); g.beginPath(); for (i = 0; i <= 10; i++) { p = at(i / 10); g.lineTo(p.x, p.y); } for (i = 10; i >= 0; i--) { p = at(i / 10); g.lineTo(p.x + w * p.z, p.y); } g.closePath(); g.fill();
-    [0, w].forEach(function (off) { g.fillStyle = off ? shadeH(st, 0.05) : shadeH(st, 0.16); g.beginPath(); for (i = 0; i <= 10; i++) { p = at(i / 10); g.lineTo(p.x + off * p.z, p.y - 1.5 * p.z); } for (i = 10; i >= 0; i--) { p = at(i / 10); g.lineTo(p.x + off * p.z, p.y + 0.5 * p.z); } g.closePath(); g.fill(); });
+    // 1.15: the near end no longer stops in mid air: a solid stone abutment carries the deck on to the bank (the hill hides its foot)
+    var e0 = at(1), e1 = at(1.45);
+    g.fillStyle = shadeH(st, -0.3); g.beginPath(); g.moveTo(e0.x + w * e0.z, e0.y); g.lineTo(e1.x + w * e1.z, e1.y); g.lineTo(e1.x + w * e1.z, crest + 40 * v); g.lineTo(e0.x + w * e0.z, crest + 40 * v); g.closePath(); g.fill();
+    g.strokeStyle = shadeH(st, -0.42); g.lineWidth = Math.max(0.5, 0.25 * e0.z); g.beginPath(); for (k = 1; k < 6; k++) { var ky = e0.y + k * 3 * e0.z; g.moveTo(e0.x + w * e0.z, ky); g.lineTo(e1.x + w * e1.z, ky + (e1.y - e0.y)); } g.stroke(); // courses of stone
+    g.fillStyle = airy("#77787a", 0.05); g.beginPath(); for (i = 0; i <= 14; i++) { p = at(i / 10); g.lineTo(p.x, p.y); } for (i = 14; i >= 0; i--) { p = at(i / 10); g.lineTo(p.x + w * p.z, p.y); } g.closePath(); g.fill();
+    [0, w].forEach(function (off) { g.fillStyle = off ? shadeH(st, 0.05) : shadeH(st, 0.16); g.beginPath(); for (i = 0; i <= 14; i++) { p = at(i / 10); g.lineTo(p.x + off * p.z, p.y - 1.5 * p.z); } for (i = 14; i >= 0; i--) { p = at(i / 10); g.lineTo(p.x + off * p.z, p.y + 0.5 * p.z); } g.closePath(); g.fill(); });
     for (i = 0; i <= 5; i++) { p = at(i / 5.5); lamp(g, p.x + w * p.z, p.y - p.z, 6.5 * p.z, 0.03); }
     spot.bridge = { at: at, w: w };
     // trees on the near bank
@@ -2633,6 +2799,7 @@
     [1, 9.6].forEach(function (q) { g.fillStyle = st; g.beginPath(); g.moveTo(x + q * s, y - 27 * s); g.lineTo(x + (q + 0.7) * s, y - 32 * s); g.lineTo(x + (q + 1.4) * s, y - 27 * s); g.fill(); });
     var sp = g.createLinearGradient(x + 2.4 * s, 0, x + 9.6 * s, 0); sp.addColorStop(r ? 1 : 0, shadeH(st, 0.05)); sp.addColorStop(0.5, shadeH(st, -0.12)); sp.addColorStop(r ? 0 : 1, shadeH(st, -0.36));
     g.fillStyle = sp; g.beginPath(); g.moveTo(x + 2.2 * s, y - 27 * s); g.lineTo(x + 6 * s, y - 55 * s); g.lineTo(x + 9.8 * s, y - 27 * s); g.closePath(); g.fill();
+    spot.spireTop = [x + 6 * s, y - 55 * s]; // 1.15: a red warning light on the tip after dark
     g.fillStyle = off; g.fillRect(x + 3.4 * s, y - 25.6 * s, 1.6 * s, 4.4 * s); g.fillRect(x + 7 * s, y - 25.6 * s, 1.6 * s, 4.4 * s);
     g.fillStyle = spot.dark > 0.4 ? "#ffe9b4" : airy("#f4efe0", haze); g.beginPath(); g.arc(x + 6 * s, y - 17 * s, 2.1 * s, 0, 6.283); g.fill(); // the clock, telling the real time
     var hr = localHour(), ma = (hr % 1) * 6.283 - 1.571, ha = (hr % 12) / 12 * 6.283 - 1.571; g.strokeStyle = "#2a2a30"; g.lineWidth = Math.max(0.4, 0.35 * s); g.beginPath(); g.moveTo(x + 6 * s, y - 17 * s); g.lineTo(x + 6 * s + Math.cos(ma) * 1.7 * s, y - 17 * s + Math.sin(ma) * 1.7 * s); g.moveTo(x + 6 * s, y - 17 * s); g.lineTo(x + 6 * s + Math.cos(ha) * 1.1 * s, y - 17 * s + Math.sin(ha) * 1.1 * s); g.stroke();
@@ -2765,6 +2932,7 @@
       g.fillStyle = "rgba(255,255,255," + (night ? 0.14 : 0.4) + ")"; g.fillRect(bxp + 11 * m, byp - 0.3 * m, 17 * m, 0.6 * m); g.fillRect(bxp - 14 * m, byp, 28 * m, 0.5 * m);
       if (dark > 0.3) { g.fillStyle = "rgba(255,216,140,.25)"; g.fillRect(bxp - 8 * m, byp + 1 * m, 17 * m, 3.4 * m); }
     }
+    if (dark > 0.3 && spot.spireTop && scene.land === "town") { var sq = spot.spireTop, sa = still ? 0.9 : 0.75 + 0.2 * Math.sin(ts * 1.3); g.fillStyle = "rgba(255,50,40," + (0.3 * sa).toFixed(2) + ")"; g.beginPath(); g.arc(sq[0], sq[1], 3.2 * u, 0, 6.283); g.fill(); g.fillStyle = "rgba(255,70,55," + sa.toFixed(2) + ")"; g.beginPath(); g.arc(sq[0], sq[1], 0.9 * u, 0, 6.283); g.fill(); }
     if (dark > 0.3) (spot.beacons || []).forEach(function (b, n) {
       var c = still ? 0.6 : (ts * 0.55 + n * 0.21) % 1; c = c < 0.35 ? Math.sin(c / 0.35 * Math.PI) : 0.08;
       g.fillStyle = "rgba(255,60,50," + (0.95 * c).toFixed(2) + ")"; g.beginPath(); g.arc(b[0], b[1], 1 * u, 0, 6.283); g.fill(); g.fillStyle = "rgba(255,60,50," + (0.22 * c).toFixed(2) + ")"; g.beginPath(); g.arc(b[0], b[1], 3.6 * u, 0, 6.283); g.fill();
@@ -2849,13 +3017,19 @@
     // sand dunes on the right with marram grass (the grass itself moves; see the blades)
     var duneX = wide ? W * 0.8 : W * 0.82;
     spot.duneX = duneX;
-    spot.dune = function (x) { var f = clamp((x - duneX) / (W - duneX + 30 * u), 0, 1); return crest + 2 * u - Math.pow(Math.sin(f * Math.PI * 0.7), 1.2) * 48 * u; };
+    spot.dune = function (x) { var f = clamp((x - duneX) / (W - duneX + 30 * u), 0, 1); return crest + 2 * u - Math.pow(Math.sin(f * Math.PI * 0.7), 1.2) * 27 * u; };
     var dl = hiLayer(), hm = h; h = dl.g;
     h.beginPath(); h.moveTo(duneX - 30 * u, crest + 3 * u); for (x = duneX - 30 * u; x <= W + 3; x += 3) h.lineTo(x, Math.min(spot.dune(x), crest + 3 * u)); h.lineTo(W + 3, crest + 3 * u); h.closePath();
     var dg = h.createLinearGradient(0, crest - 50 * u, 0, crest + 3 * u); dg.addColorStop(0, mix(sand, "#ffffff", night ? 0 : 0.25)); dg.addColorStop(0.7, sand); dg.addColorStop(1, mix(sand, sandD, 0.5));
     h.fillStyle = dg; h.fill();
-    h.strokeStyle = tone("#7a8a54"); h.lineWidth = 0.8 * u; h.globalAlpha = 0.7;
-    for (s = 0; s < 260; s++) { var mx = duneX + rnd() * (W - duneX), my = spot.dune(mx) + rnd() * 30 * u, ml = (4 + rnd() * 8) * u, ma = -1.3 - rnd() * 0.6; h.beginPath(); h.moveTo(mx, my); h.lineTo(mx + Math.cos(ma) * ml, my + Math.sin(ma) * ml); h.stroke(); }
+    var df = h.createLinearGradient(0, crest - 5 * u, 0, crest + 3 * u); df.addColorStop(0, "rgba(0,0,0,0)"); df.addColorStop(1, "#000"); h.globalCompositeOperation = "destination-out"; h.fillStyle = df; h.fillRect(0, crest - 5 * u, W, 9 * u); h.globalCompositeOperation = "source-over"; // 1.15: its foot melts into the beach, no cut edge
+    // 1.15: marram grass along the crest: loose clumps of fine blades in three greens along the top, with a few loose tufts on the bare sand below (Jac: less grass on the slope)
+    var mc = scene.kind === "snow" ? [tone("#98a294"), tone("#b8c0b4"), tone("#dfe4e0")] : [tone("#6e8048"), tone("#8e9e5c"), tone("#b8b878")]; h.globalAlpha = 0.9;
+    for (s = 0; s < (wide ? 85 : 55); s++) {
+      var cx0 = duneX - 18 * u + rnd() * (W - duneX + 24 * u), top0 = spot.dune(cx0); if (top0 > crest) continue;
+      var cy0 = Math.min(crest + 1.5 * u, top0 + (s % 14 ? Math.pow(rnd(), 1.6) * 7 : 9 + rnd() * 9) * u), nb = 4 + Math.floor(rnd() * 5);
+      for (var bq = 0; bq < nb; bq++) { var bx = cx0 + (rnd() - 0.5) * 5 * u, bl = (5 + rnd() * 9) * u, ba = -Math.PI / 2 + (rnd() - 0.5) * 1.1 - 0.15; h.strokeStyle = mc[Math.floor(rnd() * 3)]; h.lineWidth = (0.4 + rnd() * 0.3) * u; h.beginPath(); h.moveTo(bx, cy0); h.quadraticCurveTo(bx + Math.cos(ba) * bl * 0.5, cy0 + Math.sin(ba) * bl * 0.6, bx + Math.cos(ba) * bl, cy0 + Math.sin(ba) * bl); h.stroke(); }
+    }
     h.globalAlpha = 1;
     L.dune = dl.c; h = hm;
     grain(h, 0, wl - 4, W, H, 0.03);
@@ -3170,7 +3344,7 @@
         g.lineWidth = 1.2 * u * t.r / (19 * u); g.beginPath(); g.moveTo(t.x, t.y); g.lineTo(ex, ey); g.stroke();
       }
       g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(t.x, t.y, 1.2 * u, 0, 6.283); g.fill();
-      if (scene.night) { g.fillStyle = "rgba(255,60,50," + (Math.sin(ts * 3) > 0.6 ? 0.9 : 0.25) + ")"; g.fillRect(t.x - 0.8 * u, t.y - 1.6 * u, 1.6 * u, 1.2 * u); }
+      if (scene.night || scene.phase === "dusk") { var tb = still ? 1 : 0.55 + 0.45 * Math.max(0, Math.sin(ts * 2.1 + t.x * 0.05)), tr = Math.max(0.7, 1.1 * u * t.r / (19 * u)); g.fillStyle = "rgba(255,45,35," + (0.32 * tb).toFixed(2) + ")"; g.beginPath(); g.arc(t.x, t.y - tr, tr * 3.4, 0, 6.283); g.fill(); g.fillStyle = "rgba(255,70,55," + tb.toFixed(2) + ")"; g.beginPath(); g.arc(t.x, t.y - tr, tr, 0, 6.283); g.fill(); } // 1.15: the red light on each hub, bright enough to see
     });
     (spot.mills || []).forEach(function (m) {
       if (!still && w > 6) m.a += dt * (0.25 + wf * 1.1) * gu;
@@ -3189,7 +3363,24 @@
    * The open sea: swell lines rolling in towards the shore, and surf bursting white against the rocks and the
    * headland, bigger in bigger seas and stronger winds.
    */
+  /** The lighthouse lamp (any scene with a lighthouse), and its turning beam in the dark or the murk. 1.15: shared by lake, beach and cliffs, sized to the lighthouse. */
+  function drawLamp(g, ts) {
+    if (spot.lamp) { // the lighthouse lamp, and its turning beam in the dark or the murk
+      var ls0 = clamp((spot.lamp[2] || 1.4 * u) / (1.4 * u), 0.35, 1), lx = spot.lamp[0], ly = spot.lamp[1], dark = scene.night || scene.phase === "dusk" || scene.fog || scene.kind === "storm" || scene.kind === "rain" && scene.rain > 1;
+      if (dark) {
+        var ls = clamp((spot.lamp[2] || 1.4 * u) / (1.4 * u), 0.35, 1), ang = still ? 0.6 : ts * 0.9, c = Math.cos(ang), len = W * (0.12 + 0.23 * ls) * Math.abs(c), dir = c > 0 ? 1 : -1, br = 0.12 + 0.2 * Math.abs(c);
+        if (len > 4) {
+          var bg = g.createLinearGradient(lx, ly, lx + dir * len, ly);
+          bg.addColorStop(0, "rgba(255,236,170," + br.toFixed(2) + ")"); bg.addColorStop(1, "rgba(255,236,170,0)");
+          g.fillStyle = bg; g.beginPath(); g.moveTo(lx, ly - 1); g.lineTo(lx + dir * len, ly - 9 * u * ls * Math.abs(c)); g.lineTo(lx + dir * len, ly + 7 * u * ls * Math.abs(c)); g.lineTo(lx, ly + 1); g.closePath(); g.fill();
+        }
+        var lr = 9 * u * Math.max(0.5, ls), lg = g.createRadialGradient(lx, ly, 0, lx, ly, lr); lg.addColorStop(0, "rgba(255,240,180,.95)"); lg.addColorStop(0.25, "rgba(255,232,160,.5)"); lg.addColorStop(1, "rgba(255,240,180,0)");
+        g.fillStyle = lg; g.beginPath(); g.arc(lx, ly, lr, 0, 6.283); g.fill(); g.fillStyle = "#fff6d8"; g.beginPath(); g.arc(lx, ly, Math.max(0.8, 1.1 * u * ls), 0, 6.283); g.fill();
+      } else { g.fillStyle = "rgba(255,240,190,.9)"; g.fillRect(lx - 1.2 * u * ls0, ly - 1 * u * ls0, 2.4 * u * ls0, 2 * u * ls0); }
+    }
+  }
   function animSea(g, ts, dt) {
+    drawLamp(g, ts);
     var per = wavePeriod(), wh = waveSize(), wf = windF(), sw = spot.water, i, x;
     if (sw) { // long swell lines, closer together far out
       var top = sw.y0, bot = spot.wl ? Math.min(sw.y1, spot.wl(W / 2)) : sw.y1;
@@ -3314,11 +3505,11 @@
     if (land === "beach") {
       if (!spot.dune) return;
       bladeCols = [tone(snow ? "#a8b0a0" : "#7e9258"), tone(snow ? "#c8ccc0" : "#a8b070"), tone(snow ? "#d8d8d0" : "#d0c08a")];
-      for (i = 0; i < Math.round(W * 0.5); i++) {
+      for (i = 0; i < Math.round(W * (wide ? 0.2 : 0.24)); i++) { // 1.15: finer and thinner than before, in loose clumps with sky between them (was W * 0.5)
         x = spot.duneX - 20 * u + rnd() * (W - spot.duneX + 30 * u);
         var dy = spot.dune(x);
-        if (dy > crest + 1 * u) continue;
-        blades.push({ x: x, y: dy + rnd() * 4 * u, h: (10 + rnd() * 16) * tu, ph: rnd() * 6.28, c: Math.floor(rnd() * 3), stiff: 0.85 });
+        if (dy > crest + 1 * u || vnoise(x / (9 * u), 3.7) < 0.36 && rnd() < 0.8) continue;
+        blades.push({ x: x, y: dy + rnd() * 4 * u, h: (7 + rnd() * 14) * tu, ph: rnd() * 6.28, c: Math.floor(rnd() * 3), stiff: 0.85, tl: (rnd() - 0.5) * 0.7 });
       }
       return;
     }
@@ -3346,7 +3537,7 @@
   }
   function drawBlades(g, t) {
     var ts = t / 1000, wf = windF(), speed = 1.1 + wf * 1.6, amp = 0.12 + wf * 0.25, lean = wf * 0.35, nC = bladeCols.length, i, b, k;
-    g.lineWidth = 1.1 * u; g.lineCap = "round";
+    g.lineWidth = (scene.land === "beach" ? 0.75 : 1.1) * u; g.lineCap = "round";
     for (k = 0; k < nC; k++) {
       g.strokeStyle = bladeCols[k]; g.beginPath();
       for (i = 0; i < blades.length; i++) {
@@ -3354,6 +3545,7 @@
         if (b.c !== k) continue;
         var gu = still ? 1 : gustAt(ts - b.x / W * 1.6); // gusts sweep across from the left, the way the wind blows
         var sw = still ? b.h * 0.15 : (Math.sin(ts * speed * (b.plume ? 0.7 : 1) + b.ph + b.x * 0.015) * amp + lean * (0.6 + 0.5 * gu) + 0.08) * b.h * b.stiff;
+        if (b.tl) sw += b.tl * b.h; // marram fans out, each blade its own way
         b.tx = b.x + sw; b.ty = b.y - b.h + Math.abs(sw) * 0.25;
         g.moveTo(b.x, b.y); g.quadraticCurveTo(b.x + sw * 0.25, b.y - b.h * 0.6, b.tx, b.ty);
       }
@@ -3415,19 +3607,7 @@
         }
       }
     }
-    if (spot.lamp) { // the lighthouse lamp, and its turning beam in the dark or the murk
-      var lx = spot.lamp[0], ly = spot.lamp[1], dark = scene.night || scene.phase === "dusk" || scene.fog || scene.kind === "storm" || scene.kind === "rain" && scene.rain > 1;
-      if (dark) {
-        var ang = still ? 0.6 : ts * 0.9, c = Math.cos(ang), len = W * 0.35 * Math.abs(c), dir = c > 0 ? 1 : -1, br = 0.12 + 0.2 * Math.abs(c);
-        if (len > 4) {
-          var bg = g.createLinearGradient(lx, ly, lx + dir * len, ly);
-          bg.addColorStop(0, "rgba(255,236,170," + br.toFixed(2) + ")"); bg.addColorStop(1, "rgba(255,236,170,0)");
-          g.fillStyle = bg; g.beginPath(); g.moveTo(lx, ly - 1); g.lineTo(lx + dir * len, ly - 9 * u * Math.abs(c)); g.lineTo(lx + dir * len, ly + 7 * u * Math.abs(c)); g.lineTo(lx, ly + 1); g.closePath(); g.fill();
-        }
-        var lg = g.createRadialGradient(lx, ly, 0, lx, ly, 9 * u); lg.addColorStop(0, "rgba(255,240,180,.9)"); lg.addColorStop(1, "rgba(255,240,180,0)");
-        g.fillStyle = lg; g.beginPath(); g.arc(lx, ly, 9 * u, 0, 6.283); g.fill();
-      } else { g.fillStyle = "rgba(255,240,190,.9)"; g.fillRect(lx - 1.2 * u, ly - 1 * u, 2.4 * u, 2 * u); }
-    }
+    drawLamp(g, ts);
   }
 
   // ---------- setup ----------

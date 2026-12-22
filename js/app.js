@@ -629,10 +629,10 @@
   }
 
   // the next two hours, minute by minute (drawn every 5 minutes from the 15-minute forecasts)
-  function renderNowcast(R) {
-    var N = R.nowcast, at = $("nowcast");
-    $("nowcastCard").hidden = !N;
-    if (!N) return;
+  /** The next-2-hours words ("Light rain starting around 14:20...") and 5-minute bars; the card and the watch (1.14) share them. */
+  function nowcastWords(R) {
+    var N = R.nowcast;
+    if (!N) return null;
     var now = Date.now() / 1000, steps = N.steps;
     // the rate at any moment: straight lines between the middles of the 15-minute steps
     var mids = steps.map(function (s) { return { t: s.t - 450, rate: s.rate, chance: s.chance, snow: s.snow }; });
@@ -666,6 +666,13 @@
         head = maybe ? "Mostly dry. A small chance of a shower around " + at5(maybe.m) + "." : "No rain expected for the next 2 hours.";
       }
     }
+    return { head: head, bars: bars, at5: at5 };
+  }
+  function renderNowcast(R) {
+    var N = R.nowcast, at = $("nowcast");
+    $("nowcastCard").hidden = !N;
+    if (!N) return;
+    var nw = nowcastWords(R), head = nw.head, bars = nw.bars, at5 = nw.at5;
     // chart: rate on a stretched scale so drizzle still shows (light up to 0.5 mm/h, moderate to 4, heavy above)
     var Wd = Math.max(260, Math.round(at.clientWidth || 320)), Hh = 86, top = 6, base = 66;
     var yOf = function (r) { var s = r <= 0 ? 0 : r < 0.5 ? r / 0.5 / 3 : r < 4 ? 1 / 3 + (r - 0.5) / 3.5 / 3 : Math.min(1, 2 / 3 + (r - 4) / 12 / 3); return base - s * (base - top); };
@@ -1220,6 +1227,7 @@
       (S.moKey ? '<p class="note">' + (mo.error ? "Last try failed: " + esc(mo.error) : mo.lastAt ? "Last answered at " + hhmm(mo.lastAt / 1000) + "." : "Not tried yet.") + " Calls today: " + (mo.day === new Date().toISOString().slice(0, 10) ? mo.count || 0 : 0) + " of 50.</p>" : "") +
       '<button type="button" class="btn" id="saveKey">Save key</button></div></details>' +
       (Native && Native.widgetInfo ? '<details class="fold" id="widgetSec"' + (focus === "widget" ? " open" : "") + '><summary>Home-screen widget <span class="sub" id="widgetSub"></span></summary><div class="fold-body" id="widgetBox"></div></details>' : "") +
+      (watchInfo() ? '<details class="fold" id="watchSec"><summary>Garmin watch <span class="sub" id="watchSub"></span></summary><div class="fold-body" id="watchBox"></div></details>' : "") +
       "<h3>App updates</h3>" + '<div id="updates"></div>' +
       '<details class="fold" id="aboutSec"><summary>About</summary><div class="fold-body">' +
       '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. " +
@@ -1249,6 +1257,7 @@
         if (changed) { save("sj.mo2", { places: {} }); mem = {}; state.key = null; refresh(true); }
       });
       widgetPanel();
+      watchPanel();
       if (focus && $(focus + "Sec") && /^(mo|widget)$/.test(focus)) $("sheetContent").scrollTop = $(focus + "Sec").offsetTop - $("sheetContent").offsetTop - 10;
     });
   }
@@ -1375,6 +1384,7 @@
   }
   var WDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
   function publishWidget(R, where) {
+    publishWatch(R, where);
     if (!Native || !Native.widget || !R || !R.hours.length || !R.days.length) return Promise.resolve();
     var ci = currentIndex(R.hours), H = R.hours[ci], now = Date.now() / 1000, day = isDayAt(now, R.astro), code = nowCode(R, H), temp = nowTemp(R, ci);
     var days = R.days.slice(0, 4);
@@ -1390,6 +1400,102 @@
       };
       try { Native.widget(JSON.stringify(data)); } catch (e) { /* an older app without the widget */ }
     });
+  }
+  /** The watch is for the phone only: this is empty on a tablet, in a browser and in older apps, and then there is no watch part at all. */
+  function watchInfo() { try { return (Native && Native.watchInfo && Native.watchInfo()) || ""; } catch (e) { return ""; } }
+  /**
+   * 1.14: the forecast for Sky Jury on a Garmin watch (fenix 6X Pro). The phone does the jury and sends the result through
+   * Garmin Connect (Watch.java); the watch only draws it. Whole numbers already in your units, words ready to show, the
+   * place and units so the watch's own backup check matches. Layout (the watch's Full.mc reads it):
+   *  now {t feels(f) code(c) day(dy) conf(cf) label(cl) line(ln) hi lo sources(n) kept(k) min(mn) max(mx) rain(p)}
+   *  h [[hour, temp, rain %, code, day 1/0, conf, time]] 25 hours; d [[Mon, hi, lo, code, rain %, conf]] 6 days
+   *  x {wi hu uv pr dw vi cc su} the Right now tiles; r {s words, c chance %, m mm/h x10} next 2 hours in 15 minutes
+   *  j {cp [temp, rain, wind] confidence parts, l [[source, temp, left out 1/0]]}
+   */
+  function publishWatch(R, where) { // phone only
+    if (!watchInfo() || !Native.watch || !R || !R.hours.length || !R.days.length) return;
+    try {
+      var ci = currentIndex(R.hours), H = R.hours[ci], now = Date.now() / 1000, code = nowCode(R, H);
+      var rT = function (c) { return c == null || isNaN(c) ? null : Math.round(cT(c)); };
+      var rW = function (k) { return k == null || isNaN(k) ? null : Math.round(cW(k)); };
+      var rI = function (v) { return v == null || isNaN(v) ? null : Math.round(v); };
+      var x = {}, today = R.days[0].date;
+      if (H.wind != null) x.wi = [rW(H.wind), H.gust != null && H.gust - H.wind >= 10 ? rW(H.gust) : null, rI(H.dir), beaufort(H.wind), WU[S.wind]];
+      if (H.humidity != null) {
+        var y = astroAt(R, "relative_humidity_2m", H.t - 86400), hs;
+        if (y != null) { var dh = H.humidity - y; hs = Math.abs(dh) <= 5 ? "Similar to yesterday" : dh > 0 ? "Higher than yesterday" : "Lower than yesterday"; }
+        else hs = H.humidity >= 90 ? "Very humid" : H.humidity >= 70 ? "Humid" : H.humidity >= 40 ? "Comfortable" : "Dry air";
+        x.hu = [rI(H.humidity), hs];
+      }
+      var U_ = R.uv || [];
+      if (U_.length) {
+        var curr = U_.reduce(function (a, u) { return Math.abs(u.t - 1800 - now) < Math.abs(a.t - 1800 - now) ? u : a; }, U_[0]);
+        var uvNow = isDayAt(now, R.astro) ? curr.uv || 0 : 0, restMax = null, restAt = null, tmrMax = null;
+        U_.forEach(function (u) {
+          var d = localDate(u.t - 1800);
+          if (d === today && u.t - 1800 > now && u.uv != null && (restMax == null || u.uv > restMax)) { restMax = u.uv; restAt = u.t - 1800; }
+          if (R.days[1] && d === R.days[1].date && u.uv != null) tmrMax = Math.max(tmrMax || 0, u.uv);
+        });
+        var lvl = E.uvLevel(uvNow), say;
+        if (!isDayAt(now, R.astro)) say = tmrMax != null ? "Tomorrow up to " + uvTxt(tmrMax) : "None until morning";
+        else if (restMax != null && E.uvLevel(restMax) !== lvl && restMax > uvNow) say = "Up to " + uvTxt(restMax) + " at " + hhmm(restAt);
+        else say = lvl + " rest of day";
+        x.uv = [Math.round(uvNow * 10), lvl, say];
+      }
+      if (H.pressure != null) {
+        var before = ci >= 3 && R.hours[ci - 3].pressure != null ? R.hours[ci - 3].pressure : astroAt(R, "pressure_msl", H.t - 10800), ch = null, ps;
+        if (before != null) {
+          ch = H.pressure - before;
+          var a = Math.abs(ch), dir = ch > 0 ? "Rising" : "Falling";
+          ps = a < 0.1 ? "Steady" : a <= 1.5 ? dir + " slowly" : a <= 3.5 ? dir : a <= 6 ? dir + " quickly" : dir + " very rapidly";
+        } else ps = H.pressure < 1000 ? "Low pressure" : H.pressure > 1020 ? "High pressure" : "Near average";
+        x.pr = [fPr(H.pressure), S.press === "inHg" ? "inHg" : "mb", ps, ch == null ? 0 : Math.round(ch * 10)];
+      }
+      if (H.dew != null) {
+        var dw = H.dew, gap = H.temp != null ? H.temp - dw : null;
+        var ds = dw < 0 ? "Very low dew point" : dw < 10 ? "Low dew point" : dw < 13 ? "Comfortable" : dw < 16 ? "A little humid" : dw < 18 ? "Muggy" : dw < 21 ? "Very muggy" : "Oppressive";
+        if (gap != null && gap <= 1 && (H.humidity == null || H.humidity >= 94)) ds = "Mist or fog likely";
+        x.dw = [fT(dw), ds];
+      }
+      if (H.vis != null) {
+        var v = H.vis;
+        x.vi = [fD(v), v < 1000 ? "Very poor: fog" : v < 4000 ? "Poor" : v < 10000 ? "Moderate" : v < 20000 ? "Good" : v < 40000 ? "Very good" : "Excellent"];
+      }
+      if (H.cloud != null) {
+        var c = H.cloud;
+        x.cc = [rI(c), c < 10 ? "Clear sky" : c < 40 ? "A few clouds" : c < 75 ? "Partly cloudy" : c < 95 ? "Mostly cloudy" : "Overcast"];
+      }
+      var A = R.astro;
+      if (A && A.time) A.time.forEach(function (t, i) { if (localDate(t + 43200) === today && A.sunrise[i] && A.sunset[i]) x.su = [hhmm(A.sunrise[i]), hhmm(A.sunset[i]), A.sunrise[i], A.sunset[i]]; });
+
+      var r = null, nw = R.nowcast ? nowcastWords(R) : null;
+      if (nw) {
+        var st = R.nowcast.steps.filter(function (q) { return q.t > now; }).slice(0, 8);
+        r = { s: nw.head, c: st.map(function (q) { return rI(q.chance); }), m: st.map(function (q) { return Math.round((q.rate || 0) * 10); }) };
+      }
+
+      // the jury now: the eight sources that count most, plus any left out, by temperature
+      var vals = Object.keys(H.values || {}).filter(function (id) { return M.byId[id]; }).map(function (id) {
+        var v = H.values[id]; return { name: M.byId[id].name.replace(/\s*\(.*\)/, "").replace(" + Global", "").split(" / ")[0], temp: v.temp, out: v.out, w: v.w || 0 };
+      });
+      var top = vals.slice().sort(function (a, b) { return b.w - a.w; }).slice(0, 8);
+      vals.forEach(function (v) { if (v.out && top.indexOf(v) < 0 && top.length < 10) top.push(v); });
+      top.sort(function (a, b) { return b.temp - a.temp; });
+
+      var P = {
+        v: 1, s: "p", at: Math.round(Date.now() / 1000),
+        pl: (where && where.name) || "Where you are", la: where ? Math.round(where.lat * 1000) / 1000 : null, lo: where ? Math.round(where.lon * 1000) / 1000 : null,
+        u: { t: S.temp, w: S.wind },
+        now: { t: rT(nowTemp(R, ci)), f: rT(H.feels), c: code, dy: isDayAt(now, R.astro) ? 1 : 0, cf: H.conf, cl: H.confLabel, ln: widgetLine(R, ci),
+          hi: rT(R.days[0].max), lo: rT(R.days[0].min), n: H.n, k: H.kept, mn: rT(H.tempMin), mx: rT(H.tempMax), p: rI(H.pop) },
+        h: R.hours.slice(ci, ci + 25).map(function (h) { return [+hh(h.t), rT(h.temp), rI(h.pop), h.code, isDayAt(h.t + 1800, R.astro) ? 1 : 0, h.conf, h.t]; }),
+        d: R.days.slice(0, 6).map(function (d) { return [WDAY.format(new Date(dateOf(d.date) * 1000)), rT(d.max), rT(d.min), d.code, rI(d.pop), d.conf]; }),
+        x: x,
+        j: { cp: H.confParts ? [H.confParts.temp, H.confParts.rain, H.confParts.wind] : null, l: top.map(function (v) { return [v.name, rT(v.temp), v.out ? 1 : 0]; }) }
+      };
+      if (r) P.r = r;
+      Native.watch(JSON.stringify(P));
+    } catch (e) { /* the watch keeps its last forecast */ }
   }
   /** Settings > Home-screen widget (1.8): when it last updated, and one tap to stop battery saving holding it back. */
   function widgetPanel() {
@@ -1407,6 +1513,25 @@
       if (state.result && isFirst(page())) publishWidget(state.result, state.where).then(widgetPanel);
       else try { Native.widgetRefresh(); } catch (e) { /* older app */ }
       this.textContent = "Updating…"; this.disabled = true;
+    });
+  }
+  /** Settings > Garmin watch (1.14): which watch, when it last got the forecast, and a button to send it now. */
+  function watchPanel() {
+    var box = $("watchBox"); if (!box) return;
+    var w = {}; try { w = JSON.parse(watchInfo()) || {}; } catch (e) { w = {}; }
+    var at = w.at ? (localDate(w.at / 1000) === localDate(Date.now() / 1000) ? hhmm(w.at / 1000) : dayShort(w.at / 1000) + " " + hhmm(w.at / 1000)) : "";
+    $("watchSub").textContent = w.garmin === false ? "needs Garmin Connect" : w.device ? (w.ok ? "sent " + at : "not sent yet") : "no watch yet";
+    box.innerHTML = '<p class="note">' + (w.garmin === false ? "Sky Jury talks to your watch through the Garmin Connect app. Install it and pair your watch." :
+        w.device ? "Watch: <b>" + esc(w.device) + "</b>" + (w.connected ? "" : " (not connected right now)") + ". " +
+          (at ? (w.ok ? "Last sent " + at + "." : "Last try " + at + ": " + esc(w.status || "not delivered") + ".") : "Nothing sent yet.") :
+        "Pair your watch in Garmin Connect and copy Sky Jury onto it. It then gets the same forecast as here, in the same units, every half hour.") + "</p>" +
+      '<p class="note">The watch shows your first place. If the phone is out of reach, it checks six of the main models for itself.</p>' +
+      '<button type="button" class="btn ghost" id="watchNow">Send to watch now</button>';
+    $("watchNow").addEventListener("click", function () {
+      if (state.result && isFirst(page())) publishWatch(state.result, state.where);
+      else try { Native.watchResend(); } catch (e) { /* older app */ }
+      this.textContent = "Sending…"; this.disabled = true;
+      setTimeout(watchPanel, 5000);
     });
   }
   // back from Android's battery question: show the new answer

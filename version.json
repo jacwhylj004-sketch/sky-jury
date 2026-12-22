@@ -1,6 +1,6 @@
 {
-    "build":  13,
-    "name":  "1.13.0",
-    "notes":  "Birds and aircraft that suit each place, moving cloud shadows, golden light at sunrise and sunset, sun shafts, valley mist, butterflies, dragonflies, thistle seeds and real granite tors",
+    "build":  15,
+    "name":  "1.15.0",
+    "notes":  "The landscapes are finished: real plants and stones, dry-stone walls, leafier trees, better reeds, a new dune, and lights at night on the lighthouses, church, windmill and wind turbines. On the phone it also sends the forecast to the Garmin watch (needs the 1.14.0 app or newer); the tablet has no watch part.",
     "shell":  2
 }

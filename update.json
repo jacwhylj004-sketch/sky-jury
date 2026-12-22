@@ -1,8 +1,8 @@
 {
-    "build":  13,
-    "name":  "1.13.0",
+    "build":  15,
+    "name":  "1.15.0",
     "shell":  2,
-    "notes":  "Birds and aircraft that suit each place, moving cloud shadows, golden light at sunrise and sunset, sun shafts, valley mist, butterflies, dragonflies, thistle seeds and real granite tors",
+    "notes":  "The landscapes are finished: real plants and stones, dry-stone walls, leafier trees, better reeds, a new dune, and lights at night on the lighthouses, church, windmill and wind turbines. On the phone it also sends the forecast to the Garmin watch (needs the 1.14.0 app or newer); the tablet has no watch part.",
     "files":  [
                   {
                       "path":  "index.html",
@@ -16,13 +16,13 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "682ba0fec57fbe0596e2926e265a5aecfa88cc3f66e8a13f1821d385998ec683",
+                      "sha256":  "2958caeb08d4776ae03f5b504c213e2add4a8fcea407184617a085fcefb21357",
                       "size":  1396
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "1c3b54a3669847b8d6ddd75fe3dda2ef46bbf098ce293e1dda1b873dd89ae183",
-                      "size":  268
+                      "sha256":  "8714b3578c2051c0b796bead17525e4338b1b7ee97b2a7d948cbf606a73f806a",
+                      "size":  392
                   },
                   {
                       "path":  "css/style.css",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "b57fd0b5926a6c8781851bc357a6555732e26db73d141023a89739f80f8e8623",
-                      "size":  106641
+                      "sha256":  "df86df26fada69fc7756a22a3750593c96b7cbc1bb958b2df138d7df40ce3087",
+                      "size":  116032
                   },
                   {
                       "path":  "js/chart.js",
@@ -76,8 +76,8 @@
                   },
                   {
                       "path":  "js/sky.js",
-                      "sha256":  "98e77054afe9253cbf7c90772aa64d652bc2e1f08f659546f9e4fc6bddb5fc81",
-                      "size":  304147
+                      "sha256":  "e14590064baeb101ff385aced3040dd873fcba4c1816d7e3078190de8612d02d",
+                      "size":  331195
                   },
                   {
                       "path":  "js/update.js",
