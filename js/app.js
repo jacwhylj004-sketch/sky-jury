@@ -1,7 +1,7 @@
 /* Sky Jury: finds you, asks every forecast source, and shows the combined forecast over a moving sky. */
 (function () {
   "use strict";
-  var E = window.SJEngine, M = window.SJModels, I = window.SJIcons, C = window.SJChart, U = window.SJUpdate, SKY = window.SJSky;
+  var E = window.SJEngine, M = window.SJModels, I = window.SJIcons, C = window.SJChart, U = window.SJUpdate, SKY = window.SJSky, Off = window.SJOffline;
   var Native = window.AndroidApp || null; // present inside the Android app
   var $ = function (id) { return document.getElementById(id); };
 
@@ -96,22 +96,22 @@
   if (Native && Native.insets) { try { var ins = String(Native.insets()).split(","); window.SJNative.insets(+ins[0] || 0, +ins[1] || 0); } catch (e) { /* older app */ } }
 
   /** Fetch through Android itself (lets the app identify itself and avoids browser limits). */
+  var heard = 0; // 1.20: when one of these services last answered; without that, what they give is only a stored copy
   function nativeGet(url, headers) {
     return new Promise(function (resolve) {
       var id = "f" + (++seq);
-      pending[id] = resolve;
+      pending[id] = function (r) { if (r.status === 200 || r.status === 304) heard = Date.now(); resolve(r); };
       Native.fetch(id, url, JSON.stringify(headers || {}));
       setTimeout(function () { if (pending[id]) { delete pending[id]; resolve({ status: 0, body: "", headers: {} }); } }, 30000);
     });
   }
-  function getJSON(url, headers) {
+  function getJSON(url, headers, ms) {
     var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, ms || 30000) : null;
     return fetch(url, { headers: headers || {}, signal: ctl ? ctl.signal : undefined }).then(function (r) {
-      clearTimeout(timer);
       if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
-    });
+      return r.json(); // on a weak signal this part is the slow one, so the time limit covers it too
+    }).then(function (j) { clearTimeout(timer); return j; }, function (e) { clearTimeout(timer); throw e; });
   }
   function r4(x) { return Math.round(x * 1e4) / 1e4; }
   function r3(x) { return Math.round(x * 1e3) / 1e3; }
@@ -119,13 +119,13 @@
 
   // 1.18: regional models are only asked where they have a forecast (models.js box)
   function here(list, lat, lon) { return list.filter(function (m) { return M.covers(m, lat, lon); }); }
-  function openMeteo(lat, lon) {
+  function openMeteo(lat, lon, few) { // few (1.20): the seven worldwide models of offline.js, for a copy to keep
     function ask(list) {
       return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) +
-        "&hourly=" + M.VARS.join(",") + "&models=" + list.map(function (m) { return m.id; }).join(",") + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh");
+        "&hourly=" + M.VARS.join(",") + "&models=" + list.map(function (m) { return m.id; }).join(",") + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh", null, 60000);
     }
     // Open-Meteo refuses the whole request if it no longer knows one of the names, so then ask the worldwide models alone
-    return ask(here(M.MODELS, lat, lon)).catch(function (e) { if (e.message !== "HTTP 400") throw e; return ask(M.MODELS.filter(function (m) { return !m.regional; })); });
+    return ask(few ? M.MODELS.filter(function (m) { return Off.QUICK.indexOf(m.id) >= 0; }) : here(M.MODELS, lat, lon)).catch(function (e) { if (e.message !== "HTTP 400") throw e; return ask(M.MODELS.filter(function (m) { return !m.regional; })); });
   }
   // 1.9: ensemble means (Google WeatherNext, ECMWF, the Met Office, DWD and more). 1.18: in four requests, side by side; if
   // one of them fails the others still count.
@@ -134,8 +134,20 @@
     here(M.ENSEMBLE, lat, lon).forEach(function (m) { (groups[m.group] = groups[m.group] || []).push(m.id); });
     return Promise.all(Object.keys(groups).map(function (g) {
       return getJSON("https://ensemble-api.open-meteo.com/v1/ensemble?" + ll(lat, lon) +
-        "&hourly=" + M.ENS_VARS.join(",") + "&models=" + groups[g].join(",") + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh")
+        "&hourly=" + M.ENS_VARS.join(",") + "&models=" + groups[g].join(",") + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh", null, 45000)
         .then(function (j) { if (groups[g].length === 1) j.only = groups[g][0]; return j; }).catch(function () { return null; });
+    })).then(function (a) { a = a.filter(Boolean); return a.length ? a : null; });
+  }
+  /**
+   * 1.19 (Jac): models whose area ends just short of the place are asked for the nearest point they cover, up to 50 km away. The
+   * place's own height goes with it, so the temperature is still right for the place.
+   */
+  function nearby(lat, lon, elev) {
+    return Promise.all(M.MODELS.concat(M.ENSEMBLE).map(function (m) {
+      var p = M.nearest(m, lat, lon); if (!p) return null;
+      return getJSON((m.ens ? "https://ensemble-api.open-meteo.com/v1/ensemble?" : "https://api.open-meteo.com/v1/forecast?") + ll(p.lat, p.lon) + (elev != null && !isNaN(elev) ? "&elevation=" + Math.round(elev) : "") +
+        "&hourly=" + (m.ens ? M.ENS_VARS : M.VARS).join(",") + "&models=" + m.id + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh")
+        .then(function (j) { return { id: m.id, km: p.km, json: j }; }).catch(function () { return null; });
     })).then(function (a) { a = a.filter(Boolean); return a.length ? a : null; });
   }
   // Sunrise, sunset, UV, and yesterday's figures (Open-Meteo's own best blend; one small request). Yesterday's humidity
@@ -226,10 +238,10 @@
   function blended(lat, lon) { return M.covers(M.byId.metoffice_blended, lat, lon) ? Share.get("blend", lat, lon) : Promise.resolve(null); }
   try { localStorage.removeItem("sj.mo2"); } catch (e) { /* the 1.17 copy */ }
 
-  // DWD MOSMIX: the nearest weather station within 30 km and 120 m of height, kept for 3 hours (DWD makes a new one every 6).
+  // DWD MOSMIX: the nearest weather station within 30 km and 120 m of height, or else (1.19) within 50 km and 250 m, kept for 3 hours (DWD makes a new one every 6).
   function mosmix(lat, lon, elev) {
     if (!has("kmz")) return Promise.resolve(null);
-    var c = load("sj.mos1", {}), list = window.SJStations.near(lat, lon, elev, 30, 120).filter(function (s) { return !(c[s.id] && c[s.id].gone && Date.now() - c[s.id].at < 7 * 864e5); });
+    var c = load("sj.mos1", {}), close = window.SJStations.near(lat, lon, elev, 30, 120), list = (close.length ? close : window.SJStations.near(lat, lon, elev, M.NEAR, 250)).filter(function (s) { return !(c[s.id] && c[s.id].gone && Date.now() - c[s.id].at < 7 * 864e5); });
     function keep(id, o) {
       c[id] = o;
       Object.keys(c).sort(function (a, b) { return c[b].at - c[a].at; }).slice(4).forEach(function (k) { if (!c[k].gone) delete c[k]; });
@@ -259,11 +271,32 @@
     }).catch(function () { return null; });
   }
 
-  function searchPlaces(q) {
+  function namedPlaces(q) {
     return getJSON("https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name=" + encodeURIComponent(q)).then(function (d) {
       return (d.results || []).map(function (r) {
         return { name: r.name, area: [r.admin1, r.country].filter(Boolean).join(", "), lat: r.latitude, lon: r.longitude };
       });
+    });
+  }
+
+  /** Places for what was typed: a UK postcode or the start of one (1.19), or else a name. Resolves to { list, note }. */
+  function searchPlaces(q) {
+    var code = window.SJPostcode.read(q), spot = Off.readSpot(q);
+    if (spot) return Promise.race([placeName(spot.lat, spot.lon), new Promise(function (r) { setTimeout(r, 4000); })]).then(function (n) { // 1.20: somewhere with no name or postcode
+      var c = r4(spot.lat) + ", " + r4(spot.lon);
+      return { list: [{ name: n ? "Near " + n : c, area: c, lat: spot.lat, lon: spot.lon, spot: true }] };
+    });
+    function names() { return namedPlaces(q).then(function (list) { return { list: list }; }); }
+    if (!code) return names();
+    if (Native && !has("postcode")) { // the pages can reach the postcode service only from the 1.19 app
+      return names().then(function (r) { return r.list.length ? r : { list: [], note: "Searching by postcode needs the newest Sky Jury app." }; });
+    }
+    return window.SJPostcode.find(code, getJSON).then(function (r) {
+      if (code.full && r.list.length) { // the same kind of place name as for your own location
+        var p = r.list[0];
+        return placeName(p.lat, p.lon).then(function (n) { if (n) { p.area = p.area + (p.name !== n && p.area.indexOf(p.name) < 0 && p.name !== p.postcode ? ", " + p.name : ""); p.name = n; } return r; });
+      }
+      return r.list.length || r.note ? r : names(); // not a UK one: Canada's look alike
     });
   }
 
@@ -309,40 +342,173 @@
   var state = { where: null, result: null, raw: null, fetchedAt: 0, busy: false, error: null, key: null };
   var token = 0;
 
-  function build(raw) {
-    var om = E.fromOpenMeteo(raw.om);
+  /** Combines everything that was fetched for a place (fetchAll's answer). */
+  function build(c) {
+    var raw = c.raw, om = raw.om ? E.fromOpenMeteo(raw.om) : E.gridWithout(raw.ens, tz || Intl.DateTimeFormat().resolvedOptions().timeZone); // 1.20: without the main service, the others stand alone
     var members = om.members.slice();
     if (raw.ens) members = members.concat(E.fromEnsemble(raw.ens, om.grid));
-    if (raw.metno) members.push(E.fromMetNo(raw.metno, om.grid));
+    if (raw.near) E.fromNearby(raw.near, om.grid).forEach(function (x) { // in place of the empty answer for the exact spot
+      var i = members.findIndex(function (m) { return m.meta.id === x.meta.id; });
+      if (x.ok && i >= 0 && !members[i].ok) members[i] = x;
+    });
+    if (raw.metno) members.push(E.fromMetNo(raw.metno, om.grid, !raw.om));
     var placeMo = null;
     if (raw.mo) { var mo = E.fromMetOffice(raw.mo, om.grid); members.push(mo); placeMo = mo.place; }
     if (raw.bpf && !raw.bpf.far) members.push(E.fromBlended(raw.bpf, om.grid));
     if (raw.mos) members.push(E.fromMosmix(raw.mos.xml, om.grid, raw.mos.station));
     tz = om.grid.tz;
-    var res = E.consensus(om.grid, members);
+    var res = E.consensus(om.grid, members, { at: c.at / 1000, km: c.km });
     res.moPlace = placeMo; res.station = raw.mos ? raw.mos.station : null;
-    res.astro = raw.astro && raw.astro.daily ? raw.astro.daily : null;
+    res.astro = raw.astro && raw.astro.daily ? raw.astro.daily : c.where && c.where.lat != null ? Off.sun(c.where.lat, c.where.lon, om.grid.times.filter(function (t) { return +hh(t) === 0; })) : null;
     res.astroH = raw.astro && raw.astro.hourly ? raw.astro.hourly : null;
     res.uv = E.uvBlend(raw.astro, raw.cams);
     res.nowcast = E.nowcast(raw.m15);
+    res.day = localDate(Date.now() / 1000);
     return res;
   }
 
-  function fetchAll(where) {
-    var om = openMeteo(where.lat, where.lon);
-    return Promise.all([om, astro(where.lat, where.lon).catch(function () { return null; }), metno(where.lat, where.lon), metOffice(where.lat, where.lon),
-      minutely(where.lat, where.lon).catch(function () { return null; }), cams(where.lat, where.lon).catch(function () { return null; }),
-      ensemble(where.lat, where.lon).catch(function () { return null; }), blended(where.lat, where.lon),
-      om.then(function (j) { return mosmix(where.lat, where.lon, j && j.elevation); }, function () { return null; })]).then(function (r) {
-      if (r[0] && r[0].error) throw new Error(r[0].reason || "Open-Meteo refused the request");
-      return { at: Date.now(), m15At: Date.now(), where: where, raw: { om: r[0], astro: r[1], metno: r[2], mo: r[3], m15: r[4], cams: r[5], ens: r[6], bpf: r[7], mos: r[8] } };
+  /**
+   * Asks every service. Resolves with what came back once they have all answered or given up.
+   * 1.20: after SLOW without an answer from the main service, a small request goes out too (offline.js), and what: { part } is
+   * called with whatever there is so far; what.slow() is called if that is nothing. what.kept: a copy to keep for later. It
+   * leaves out the next-2-hours rain and the two Met Office services, which have a daily allowance, and asks seven of the main
+   * models with the ensembles, MET Norway and the weather station: about half the load on Open-Meteo, whose free service has a daily limit.
+   */
+  var SLOW = 6000;
+  function fetchAll(where, what) {
+    what = what || {};
+    var raw = {}, failed = null, quick = null, asked = null, over = false, slow = false, t0 = Date.now(), la = where.lat, lo = where.lon;
+    function none() { return null; }
+    function answer(more) { return Object.assign({ at: Date.now(), m15At: raw.m15 ? Date.now() : 0, where: where, raw: Object.assign({}, raw) }, what.kept ? { lite: true } : {}, more); }
+    function askQuick() {
+      if (!asked) asked = getJSON(Off.quickUrl(la, lo)).then(function (j) { quick = j && !j.error && j.hourly ? j : null; }).catch(none).then(function () {
+        if (quick && !raw.om && !over && what.part) what.part(withQuick());
+      });
+      return asked;
+    }
+    function withQuick() { var c = answer({ quick: true }); c.raw.om = quick; return c; }
+    var om = openMeteo(la, lo, what.kept).then(function (j) { if (j && j.error) throw new Error(j.reason || "Open-Meteo refused the request"); return j; });
+    var asks = {
+      om: om.catch(function (e) { failed = e; return null; }),
+      astro: astro(la, lo).catch(none), metno: metno(la, lo), mo: what.kept ? null : metOffice(la, lo),
+      m15: what.kept ? null : minutely(la, lo).catch(none), cams: cams(la, lo).catch(none),
+      ens: ensemble(la, lo).catch(none), bpf: what.kept ? null : blended(la, lo),
+      mos: om.then(function (j) { return mosmix(la, lo, j.elevation); }, function () { return mosmix(la, lo, null); }),
+      near: what.kept ? null : om.then(function (j) { return nearby(la, lo, j.elevation); }).catch(none)
+    };
+    var timer = setTimeout(function () {
+      slow = true;
+      if (raw.om) { if (what.part) what.part(answer()); return; }
+      if (what.slow) what.slow();
+      askQuick();
+    }, SLOW);
+    asks.om.then(function (j) { if (j && slow) setTimeout(function () { if (!over && what.part) what.part(answer()); }, 1000); });
+    return Promise.all(Object.keys(asks).map(function (k) { return Promise.resolve(asks[k]).then(function (v) { raw[k] = v; }); })).then(function () {
+      clearTimeout(timer);
+      if (raw.om) { over = true; return answer(); }
+      return askQuick().then(function () {
+        over = true;
+        if (quick) return withQuick();
+        // Open-Meteo's main service is down, the others are not. With no signal at all, stored answers of MET Norway and DWD don't count: the kept forecast has far more sources.
+        if (raw.ens || (heard >= t0 && (raw.metno || raw.mo || (raw.bpf && !raw.bpf.far) || raw.mos))) return answer({ without: true });
+        throw failed || new Error("failed to fetch");
+      });
     });
   }
 
   function apply(c) {
-    state.raw = c.raw; state.fetchedAt = c.at; state.where = c.where; state.key = c.key;
-    state.result = build(c.raw);
+    state.raw = c.raw; state.fetchedAt = c.at; state.where = c.where; state.key = c.key; state.c = c;
+    state.quick = !!c.quick; state.km = c.km || 0;
+    state.result = build(c);
   }
+
+  // ---------- 1.20: forecasts kept for when there is no signal (offline.js) ----------
+  var Kept = Off.store(window.indexedDB || null), BG = /[?&]widget=1/.test(location.search);
+  function keptList() { return load("sj.kept", {}); } // { page key: { at, lat, lon, name } }; the forecasts themselves are in the database
+  function few(c) { return !!(c.quick || c.without); }
+  /** Keeps a page's forecast on the device. One from few sources (quick, or without the main service) never replaces a fuller one for the same place from the last day. */
+  function keep(c) {
+    var k = keptList()[c.key], w = Object.assign({}, c.where);
+    delete w.note;
+    if (w.lat == null || (few(c) && k && !k.few && c.at - k.at < 86400000 && near(k, w, 20))) return Promise.resolve();
+    return Kept.put(c.key, { key: c.key, at: c.at, where: w, raw: c.raw, lite: c.lite, quick: c.quick }).then(function (ok) {
+      if (!ok) return;
+      var l = keptList(), now = pages().map(function (p) { return p.key; });
+      l[c.key] = { at: c.at, lat: w.lat, lon: w.lon, name: w.name || null };
+      if (few(c)) l[c.key].few = 1;
+      Object.keys(l).forEach(function (x) { if (now.indexOf(x) < 0) { delete l[x]; Kept.del(x); } }); // places that were removed
+      save("sj.kept", l);
+    });
+  }
+  /** The same rule for the last forecast, which the app opens with. */
+  function keepLast(c) {
+    var l = load("sj.cache", null);
+    if (!few(c) || !l || few(l) || l.key !== c.key || !near(l.where, c.where, 20) || c.at - l.at > 12 * 3600000) save("sj.cache", c);
+  }
+  /** Shows the nearest forecast kept on this device. Resolves to false when there is none within 50 miles. */
+  function showKept(pg, where, my) {
+    var l = keptList(), p = where && where.lat != null ? Off.pick(Object.keys(l).map(function (k) { return Object.assign({ key: k }, l[k]); }), where, Date.now()) : l[pg.key] ? { key: pg.key, km: 0 } : null;
+    if (!p) return Promise.resolve(false);
+    var m = mem[p.key];
+    return (m && l[p.key] && m.at === l[p.key].at ? Promise.resolve(m) : Kept.get(p.key)).then(function (c) {
+      if (!c || !c.raw || my !== token) return false;
+      var d = where && where.lat != null ? Off.km(c.where, where) : 0, far = d > 3 ? d : 0; // from the forecast's own position, in case the list is behind (the app closed while saving)
+      if (d > Off.MAX_KM) return false;
+      try { apply(Object.assign({}, c, { key: pg.key, km: far, where: Object.assign({}, c.where, { name: (l[p.key] || {}).name || c.where.name, note: far ? null : where && where.note }) })); } catch (e) { return false; }
+      state.offline = true; render();
+      return true;
+    });
+  }
+  /** Renews the kept forecasts of the other places, one after another, when they are over maxAge old. */
+  var topping = false;
+  function topUp(maxAge, most) {
+    var con = navigator.connection;
+    if (topping || navigator.onLine === false || (con && con.saveData)) return Promise.resolve();
+    var list = Off.due(pages().filter(function (p) { return !p.gps && p.key !== state.key; }), keptList(), Date.now(), maxAge).slice(0, most);
+    topping = true;
+    return list.reduce(function (before, pg) {
+      return before.then(function (go) {
+        if (!go || (!BG && document.visibilityState !== "visible")) return false;
+        return fetchAll({ lat: pg.lat, lon: pg.lon, name: pg.name, area: pg.area, gps: false }, { kept: true }).then(function (c) {
+          if (c.quick || c.without) return false; // the signal is weak: leave it for later
+          c.key = pg.key;
+          if (mem[pg.key] && mem[pg.key].at > c.at - 60000) return true; // opened meanwhile
+          delete mem[pg.key];
+          try { peek(pg.key, build(c), c.where); } catch (e) { /* only a nicety */ }
+          tz = state.result ? state.result.grid.tz : tz; // build sets the time zone of its own place
+          return keep(c).then(function () { return true; });
+        });
+      });
+    }, Promise.resolve(true)).catch(function () { /* no signal: keep what there is */ }).then(function () { topping = false; });
+  }
+  var later = null;
+  function soon() { clearTimeout(later); later = setTimeout(function () { topUp(6 * 3600000, 8); }, 4000); } // once the page on screen is settled
+  /** "14:05", "14:05 yesterday" or "14:05 on Sun 21". */
+  function clockDay(ms) {
+    var d = localDate(ms / 1000), now = Date.now();
+    return hhmm(ms / 1000) + (d === localDate(now / 1000) ? "" : d === localDate(now / 1000 - 86400) ? " yesterday" : " on " + dayShort(ms / 1000));
+  }
+  function why() { return /^HTTP|refused/.test(state.error || "") ? "The forecast services aren't answering" : navigator.onLine !== false && state.busy ? "Weak signal" : "No signal"; }
+  function howFar(km) { return Math.max(1, Math.round(S.dist === "km" ? km : km / 1.609344)) + (S.dist === "km" ? " km" : " miles") + " away"; }
+  /** The line above the temperature when this is not simply the latest forecast. */
+  function notice() {
+    if (state.offline) {
+      return why() + ". " +
+        (state.km ? "This is the forecast for " + (state.where.name || "the nearest place kept") + ", " + howFar(state.km) + ", from " : "This forecast is from ") + clockDay(state.fetchedAt) + ".";
+    }
+    if (state.quick) return "Weak signal: a quick forecast from " + state.result.members.filter(function (m) { return m.ok; }).length + " sources" + (state.busy ? ", with more on the way." : ".");
+    if (state.c.without) return "The main forecast service isn't answering. This is from " + state.result.members.filter(function (m) { return m.ok; }).length + " other sources.";
+    if (state.error) return state.error + (Date.now() - state.fetchedAt > 3600000 ? ". This forecast is from " + clockDay(state.fetchedAt) : "") + ".";
+    return "";
+  }
+  // With a weak signal or none, try again by itself: after 1, 2, 5 and then every 10 minutes while the app is open, and as soon as the device is back online.
+  var again = null, tries = 0, began = 0;
+  function tryAgain() {
+    clearTimeout(again);
+    if (!state.offline && !state.quick && !state.lost) { tries = 0; return; }
+    again = setTimeout(function () { if (document.visibilityState === "visible" && !state.busy && navigator.onLine !== false) refresh(true); else tryAgain(); }, [1, 2, 5, 10][Math.min(3, tries++)] * 60000);
+  }
+  window.addEventListener("online", function () { if (!BG && Date.now() - began > 8000 && (state.offline || state.quick || state.lost || state.busy)) refresh(true); });
 
   /** Shows the page's forecast: straight away from memory if there is one, then fresh if it is old or asked for. */
   function refresh(force) {
@@ -350,10 +516,17 @@
     if (!pg) { state.result = null; state.where = null; state.error = null; state.busy = false; spin(false); render(); return; }
     var mc = mem[pg.key];
     if (mc && state.key !== pg.key) { try { apply(mc); state.error = null; render(); } catch (e) { mc = null; } }
-    if (!mc && state.key !== pg.key) { state.result = null; state.error = null; state.where = pg.gps ? null : pg; state.key = pg.key; render(); }
-    if (!force && mc && Date.now() - mc.at < 20 * 60000) { if (Date.now() - (mc.m15At || 0) > 10 * 60000) refreshNowcast(); return; }
+    if (!mc && state.key !== pg.key) {
+      state.result = null; state.error = null; state.where = pg.gps ? null : pg; state.key = pg.key; state.offline = state.quick = false; state.km = 0; render();
+      Kept.get(pg.key).then(function (c) { // the forecast kept for this place, until the new one is here
+        if (!c || !c.raw || my !== token || state.result || state.key !== pg.key) return;
+        try { apply(c); state.offline = state.quick = false; render(); } catch (e) { state.result = null; }
+      });
+    }
+    if (!force && mc && !mc.lite && !mc.quick && Date.now() - mc.at < 20 * 60000) { if (Date.now() - (mc.m15At || 0) > 10 * 60000) refreshNowcast(); soon(); return; }
 
-    state.busy = true; state.error = null; spin(true);
+    state.busy = true; state.error = null; state.lost = false; began = Date.now(); spin(true);
+    var at = null;
     var whereP = pg.gps ? locate().then(function (p) {
       var last = load("sj.cache", null);
       if (p.error) {
@@ -361,12 +534,14 @@
         if (mem.gps) return Object.assign({}, mem.gps.where, { note: p.error });
         throw new Error(p.error + (S.saved.length ? ". Swipe to another place, or tap Places to add one." : ". Tap Places to choose a place."));
       }
-      return { lat: p.lat, lon: p.lon, gps: true, name: last && last.key === "gps" && last.where && near(last.where, p, 3) ? last.where.name : null };
+      return { lat: p.lat, lon: p.lon, gps: true, acc: p.acc, name: last && last.key === "gps" && last.where && near(last.where, p, 3) ? last.where.name : null };
     }) : Promise.resolve({ lat: pg.lat, lon: pg.lon, name: pg.name, area: pg.area, gps: false });
 
     whereP.then(function (where) {
+      at = where;
+      if (where.gps && !where.note) hereCode(where);
       var old = mem[pg.key] || (function () { var l = load("sj.cache", null); return l && l.key === pg.key ? l : null; })();
-      if (!force && old && near(old.where, where, 3) && Date.now() - old.at < 20 * 60000) return Object.assign({}, old, { where: Object.assign({}, old.where, { note: where.note }) });
+      if (!force && old && !old.lite && !old.quick && near(old.where, where, 3) && Date.now() - old.at < 20 * 60000) return Object.assign({}, old, { where: Object.assign({}, old.where, { note: where.note }) });
       if (where.gps && !where.name) placeName(where.lat, where.lon).then(function (n) {
         if (!n) return;
         if (mem.gps) mem.gps.where.name = n;
@@ -374,27 +549,45 @@
         var l = load("sj.cache", null); if (l && l.key === "gps") { l.where.name = n; save("sj.cache", l); }
         if (state.key === "gps" && state.where) { state.where.name = n; drawPlace(); }
       });
-      if (my === token && pg.gps) { state.where = where; drawPlace(); }
-      return fetchAll(where);
+      if (my === token && pg.gps) {
+        state.where = where;
+        if (state.result && !near(state.c.where, where, Off.MAX_KM)) { state.result = null; render(); } else drawPlace(); // you have travelled: the last place's weather is not this one's
+      }
+      function haveIt() { return state.result && state.key === pg.key && !state.quick && near(state.c.where, where, 10) && Date.now() - state.fetchedAt < 3 * 3600000; } // a full forecast from the last 3 hours is on screen
+      return fetchAll(where, {
+        slow: function () { if (my === token && !haveIt()) showKept(pg, where, my).then(function (ok) { if (!ok && my === token && state.result && !near(state.c.where, where, Off.MAX_KM)) { state.result = null; render(); } }); },
+        part: function (c) {
+          if (my !== token || (c.quick && haveIt())) return;
+          c.key = pg.key;
+          try { apply(c); state.offline = false; render(); } catch (e) { /* the full answer follows */ }
+        }
+      });
     }).then(function (c) {
       c.key = pg.key;
       mem[pg.key] = c;
       var Rb = null;
-      try { Rb = build(c.raw); peek(pg.key, Rb, c.where); } catch (e) { /* peek is only a nicety */ }
-      save("sj.cache", c);
+      try { Rb = build(c); peek(pg.key, Rb, c.where); } catch (e) { /* peek is only a nicety */ }
+      keepLast(c);
+      keep(c);
       if (Rb && isFirst(pg)) { save("sj.widgetWhere", c.where); publishWidget(Rb, c.where); }
       if (my !== token) return; // the page changed while this one loaded
       apply(c); state.offline = false;
+      state.busy = false;
       render();
+      if (!c.quick && !c.without) soon();
     }).catch(function (e) {
       if (my !== token) return;
-      state.error = friendly(e);
-      var l = load("sj.cache", null);
-      if (!state.result && l && l.raw && l.key === pg.key) { try { apply(l); state.offline = true; } catch (x) { state.result = null; } }
-      render();
+      state.error = friendly(e); state.busy = false;
+      if (!at) { render(); return; } // it couldn't tell where this is
+      return showKept(pg, at, my).then(function (ok) {
+        if (ok || my !== token) return;
+        state.lost = true;
+        if (state.result && !near(state.c.where, at, Off.MAX_KM)) state.result = null; // a forecast for somewhere else entirely
+        render();
+      });
     }).then(function () {
       if (my !== token) return;
-      state.busy = false; spin(false);
+      state.busy = false; spin(false); tryAgain();
     });
   }
   function spin(on) { $("refreshBtn").classList.toggle("spin", !!on); }
@@ -552,7 +745,8 @@
   function summary(R, ci) {
     var hours = R.hours, next = hours.slice(ci + 1, ci + 25), cur = hours[ci], out = [];
     if (!next.length) return "";
-    if (cur.pop >= 50) {
+    if (next.every(function (H) { return H.pop == null; })) out.push("The sources that answered don't forecast rain."); // 1.20: only averages of many runs got through
+    else if (cur.pop >= 50) {
       var dry = next.find(function (H) { return H.pop < 40; });
       out.push(dry ? "Rain easing around " + when(dry.t) + "." : "Wet for most of the next 24 hours.");
     } else {
@@ -585,10 +779,22 @@
   }
 
   // ---------- drawing ----------
+  /** 1.19 (Jac): your own location is shown by its postcode instead of the closest town. Looked up again after 100 m. */
+  function hereCode(p) {
+    if (/[?&]widget=1/.test(location.search) || (Native && !has("postcode"))) return; // the widget and the watch keep the town
+    var h = load("sj.here", null);
+    if (h && h.code && near(h, p, 0.1)) return;
+    function set(code) { save("sj.here", { lat: p.lat, lon: p.lon, code: code }); drawPlace(); }
+    window.SJPostcode.at(p.lat, p.lon, p.acc, getJSON).then(set).catch(function () { set(null); }); // no answer: the town, as before
+  }
+  function myPostcode() { // while another place is showing, or your position is still being looked up: the last one
+    var h = load("sj.here", null), w = state.where;
+    return h && h.code && (state.key !== "gps" || !w || near(h, w, 5)) ? h.code : null;
+  }
   function drawPlace() {
     var w = state.where, pg = page();
     $("placeIcon").innerHTML = pg && pg.gps ? I.UI.gps : I.UI.pin;
-    $("placeName").textContent = w ? (w.name || (state.result && state.result.moPlace) || (r3(w.lat) + ", " + r3(w.lon))) : pg ? (pg.gps ? (state.error ? "Your location" : "Finding you…") : pg.name) : "Add a place";
+    $("placeName").textContent = state.km && pg ? (pg.gps ? "Your location" : pg.name) : w ? ((pg && pg.gps && myPostcode()) || w.name || (state.result && state.result.moPlace) || (r3(w.lat) + ", " + r3(w.lon))) : pg ? (pg.gps ? (state.error ? "Your location" : "Finding you…") : pg.name) : "Add a place";
     var n = pages().length;
     $("placeDots").innerHTML = n > 1 ? pages().map(function (p, i) { return '<i class="' + (i === S.page ? "on" : "") + (p.gps ? " gps" : "") + '"></i>'; }).join("") : "";
   }
@@ -608,12 +814,16 @@
 
   function render() {
     drawPlace();
+    if (state.result && state.c) { // a forecast that has been on screen, or kept, for a while
+      if (state.result.day !== localDate(Date.now() / 1000)) state.result = build(state.c);
+      else if (state.result.nowcast && state.result.nowcast.steps[0].t < Date.now() / 1000 - 900) state.result.nowcast = E.nowcast(state.raw.m15);
+    }
     var R = state.result;
     $("app").classList.toggle("empty", !R || !R.hours.length);
     if (!R || !R.hours.length) {
       var pg = page();
-      if (!SKY.scene()) setSky({ code: 2, wind: 10 });
-      $("now").innerHTML = '<div class="hero-msg">' + esc(state.error ? state.error + "." : (pg ? "Getting forecasts from every model…" : "Add a place, or turn on your location, to see the forecast.")) + "</div>" +
+      if (!SKY.scene() || state.lost) setSky({ code: 2, wind: 10 });
+      $("now").innerHTML = '<div class="hero-msg">' + esc(state.lost ? why() + ", and no forecast is kept for anywhere within " + (S.dist === "km" ? "80 km" : "50 miles") + ". Places you add are kept for times like this." : state.error ? state.error + "." : (pg ? "Getting forecasts from every model…" : "Add a place, or turn on your location, to see the forecast.")) + "</div>" +
         (state.error || !pg ? '<div class="hero-btns">' + (pg ? '<button class="btn glassy" type="button" id="retry">Try again</button> ' : "") + '<button class="btn glassy" type="button" id="choose">Places</button></div>' : "");
       if ($("retry")) $("retry").addEventListener("click", function () { refresh(true); });
       if ($("choose")) $("choose").addEventListener("click", showPlaces);
@@ -624,15 +834,14 @@
     var today = R.days[0], day = isDayAt(now);
     var code = nowCode(R, H);
     setSky({ code: code, wind: H.wind, temp: temp });
-    var age = Math.round((Date.now() - state.fetchedAt) / 60000);
-    var status = state.error ? '<div class="warn">' + esc(state.offline || age > 60 ? state.error + ". Showing the forecast from " + hhmm(state.fetchedAt / 1000) + "." : state.error + ".") + "</div>" : "";
+    var told = notice(), status = told ? '<div class="warn' + ((state.quick || state.c.without) && !state.offline ? " soft" : "") + '">' + esc(told) + "</div>" : "";
     if (state.where && state.where.note) status += '<div class="warn">' + esc(state.where.note) + ". Using " + esc(state.where.name || "the last place") + ".</div>";
 
     $("now").innerHTML = status +
       '<div class="hero-temp">' + fT(temp) + "</div>" +
       '<div class="hero-words">' + esc(I.words(code, day)) + "</div>" +
       '<div class="hero-hilo"><span>↑' + fT(today.max) + " / ↓" + fT(today.min) + "</span><span>Feels like " + fT(H.feels) + "</span></div>" +
-      '<div class="hero-foot"><button type="button" class="conf-btn" id="confBtn" aria-label="' + H.confLabel + ' confidence: see how sure it is in Settings">' + confBadge(H.confLabel) + '</button><span class="sub">Updated ' + hhmm(state.fetchedAt / 1000) + "</span></div>";
+      '<div class="hero-foot"><button type="button" class="conf-btn" id="confBtn" aria-label="' + H.confLabel + ' confidence: see how sure it is in Settings">' + confBadge(H.confLabel) + '</button><span class="sub">Updated ' + clockDay(state.fetchedAt) + "</span></div>";
 
     $("summary").textContent = summary(R, ci);
     renderStrip(R, ci, temp);
@@ -1124,7 +1333,8 @@
       (Native ? ' Post-processed forecast from <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway</a> (CC BY 4.0).' : "") +
       (Native ? ' Station forecast from <a href="https://opendata.dwd.de/" target="_blank" rel="noopener">Deutscher Wetterdienst</a> (DWD MOSMIX, height adjusted).' : "") +
       (S.moKey || S.bpfKey ? " Contains Met Office data." : "") +
-      ' Place names: <a href="https://www.bigdatacloud.com/" target="_blank" rel="noopener">BigDataCloud</a> and <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>.';
+      ' Place names: <a href="https://www.bigdatacloud.com/" target="_blank" rel="noopener">BigDataCloud</a> and <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>.' +
+      ' Postcodes: <a href="https://postcodes.io/" target="_blank" rel="noopener">postcodes.io</a>. Contains Ordnance Survey data © Crown copyright and database right, Royal Mail data © Royal Mail copyright and database right, and National Statistics and NRS data © Crown copyright and database right.';
   }
 
   // ---------- sheets ----------
@@ -1228,13 +1438,19 @@
     openSheet(dayShort(H.t) + ", " + hhmm(H.t), html);
   }
 
+  /** Says so when a source's forecast is for its nearest point instead of the exact place (1.19). */
+  function nearNote(id) {
+    var m = state.result && state.result.members.find(function (x) { return x.meta.id === id; });
+    if (!m || m.near == null) return "";
+    return "<p>Its area ends before this place, so this is its nearest point, " + Math.max(1, Math.round(S.dist === "mi" ? m.near / 1.609344 : m.near)) + (S.dist === "mi" ? " miles" : " km") + " away. It counts for less" + (m.near > 30 ? ", and its rain isn't used" : "") + ".</p>";
+  }
   function showSource(id, fromSettings) {
     var meta = M.byId[id], R = state.result;
     var m = R && R.members.find(function (x) { return x.meta.id === id; });
     var html = "<p><b>" + esc(meta.org) + "</b><br>Resolution: " + esc(meta.res) + "</p>" +
       "<p>Starting weight " + meta.weight.toFixed(2) + (meta.hiRes ? ", counted 25% more in the first 48 hours (fine-detail model)" : "") + (meta.ai ? ", counted 10% more after 3 days (machine-learning model)" : "") + ". " +
       "Sources from the same family share their vote, so the family doesn't outvote the rest.</p>" +
-      (id === "dwd_mosmix" && R && R.station ? "<p>Station: " + esc(R.station.name || R.station.id) + ", " + Math.round(S.dist === "mi" ? R.station.km / 1.609344 : R.station.km) + (S.dist === "mi" ? " miles" : " km") + " away.</p>" : "");
+      (id === "dwd_mosmix" && R && R.station ? "<p>Station: " + esc(R.station.name || R.station.id) + ", " + Math.round(S.dist === "mi" ? R.station.km / 1.609344 : R.station.km) + (S.dist === "mi" ? " miles" : " km") + " away." + (R.station.km > 30 ? " Too far for its rain to count here, so only its temperature, wind and cloud do." : "") + "</p>" : "") + nearNote(id);
     if (m && m.ok) {
       var days = R.days.filter(function (d) { return d.values[id]; });
       if (days.length) html += modelTable(days.map(function (d) { var v = d.values[id]; return { name: dayName(d.date, R.days.indexOf(d)), max: v.max, min: v.min, sum: v.sum, outMax: v.outMax, outMin: v.outMin, outSum: v.outSum }; }),
@@ -1242,7 +1458,7 @@
     } else if (id === "metoffice_blended") {
       html += "<p>Add a free Met Office blended forecast key in Settings to include the Met Office's final forecast for sites across the UK. It has its own key, separate from the site forecast's.</p>";
     } else if (id === "dwd_mosmix") {
-      html += "<p>DWD corrects this forecast with what each weather station has measured, so it is used only within 30 km of one, at a similar height" + (has("kmz") ? "" : ", and only in the newest version of the Android app") + ".</p>";
+      html += "<p>DWD corrects this forecast with what each weather station has measured, so it is used only within 50 km of one, at a similar height" + (has("kmz") ? "" : ", and only in the newest version of the Android app") + ".</p>";
     } else if (id === "metoffice_datahub") {
       html += "<p>Add a free Met Office Weather DataHub key in Settings to include the Met Office's own site forecast. It is post-processed (blended and corrected) and is one of the best sources for the UK.</p>";
     } else if (meta.native && !Native) {
@@ -1257,32 +1473,36 @@
   function showPlaces() {
     var pk = load("sj.peek", {});
     var row = function (p, i) {
-      var k = keyOf(p), v = pk[k], nm = p.gps ? (state.key === "gps" && state.where && state.where.name ? state.where.name : v && v.name ? v.name : "Where you are") : p.name;
+      var k = keyOf(p), v = pk[k], far = state.key === "gps" && state.km, town = p.gps && !far && (state.key === "gps" && state.where && state.where.name || v && v.name), code = p.gps && !far && myPostcode(), nm = p.gps ? code || town || "Where you are" : p.name;
       return '<div class="prow' + (i === S.page ? " on" : "") + '"><button type="button" class="pgo" data-go="' + i + '">' +
         '<span class="p-ic">' + (p.gps ? I.UI.gps : I.UI.pin) + "</span>" +
-        '<span class="p-name"><b>' + esc(nm) + "</b><span class=\"sub\">" + esc(p.gps ? "Your location" + (v && v.name ? "" : "") : p.area || "") + "</span></span>" +
+        '<span class="p-name"><b>' + esc(nm) + "</b><span class=\"sub\">" + esc(p.gps ? "Your location" + (code && town ? ", " + town : "") : p.area || "") + "</span></span>" +
         (v ? '<span class="p-wx">' + I.icon(v.code, v.day, 30) + "<b>" + fT(v.temp) + '</b><span class="sub">' + fT(v.hi) + " / " + fT(v.lo) + "</span></span>" : "") + "</button>" +
         (p.gps ? "" : '<button type="button" class="link sm" data-del="' + (S.useGps ? i - 1 : i) + '" aria-label="Remove ' + esc(p.name) + '">Remove</button>') + "</div>";
     };
-    var html = '<div class="search"><input type="search" id="placeQ" placeholder="Search for a town or city" autocomplete="off"><div id="placeResults"></div></div>' +
+    var html = '<div class="search"><input type="search" id="placeQ" placeholder="Search for a town, city or postcode" aria-label="Search for a town, city or postcode" autocomplete="off" autocorrect="off" spellcheck="false"><div id="placeResults"></div></div>' +
       '<div class="plist">' + (pages().map(row).join("") || '<p class="note">No places yet. Search above, or turn on your location.</p>') + "</div>" +
       '<label class="switch"><input type="checkbox" id="gpsToggle"' + (S.useGps ? " checked" : "") + "><span>Show where I am as the first place (GPS)</span></label>" +
-      '<p class="note">Swipe left or right on the big temperature to move between places.</p>';
+      '<p class="note">Swipe left or right on the big temperature to move between places.</p>' +
+      '<p class="note">' + esc(keptWords()) + "</p>";
     openSheet("Places", html, function () {
-      var q = $("placeQ"), timer;
+      var q = $("placeQ"), timer, asked = 0;
       q.addEventListener("input", function () {
         clearTimeout(timer);
-        var v = q.value.trim();
+        var v = q.value.trim(), mine = ++asked;
         if (v.length < 2) { $("placeResults").innerHTML = ""; return; }
         timer = setTimeout(function () {
-          searchPlaces(v).then(function (list) {
+          searchPlaces(v).then(function (r) {
+            function whole(p) { return p.postcode && p.area.indexOf(p.postcode) === 0; } // a postcode leads its line; the place is saved under the town's name
+            if (mine !== asked || !$("placeResults")) return; // more was typed while this was on its way
+            var list = r.list;
             $("placeResults").innerHTML = list.length ? list.map(function (p, i) {
-              return '<button type="button" class="result" data-res="' + i + '"><b>' + esc(p.name) + '</b> <span class="sub">' + esc(p.area) + "</span></button>";
-            }).join("") : '<div class="sub">No places found.</div>';
+              return '<button type="button" class="result" data-res="' + i + '"><b>' + esc(whole(p) ? p.postcode : p.name) + '</b> <span class="sub">' + esc(whole(p) && p.name !== p.postcode ? p.name + p.area.slice(p.postcode.length) : p.area) + "</span></button>";
+            }).join("") : '<div class="sub res-note">' + esc(r.note || "No places found.") + "</div>";
             Array.prototype.forEach.call($("placeResults").querySelectorAll("[data-res]"), function (b) {
               b.addEventListener("click", function () { addPlace(list[+b.dataset.res]); });
             });
-          }).catch(function () { $("placeResults").innerHTML = '<div class="sub">Couldn\'t search just now. Check your internet connection.</div>'; });
+          }).catch(function () { if (mine === asked && $("placeResults")) $("placeResults").innerHTML = '<div class="sub">Couldn\'t search just now. Check your internet connection.</div>'; });
         }, 350);
       });
       $("gpsToggle").addEventListener("change", function (e) {
@@ -1297,7 +1517,7 @@
         b.addEventListener("click", function () {
           var cur = page() && page().key;
           var gone = S.saved.splice(+b.dataset.del, 1)[0];
-          if (gone) delete mem[keyOf(gone)];
+          if (gone) { var gk = keyOf(gone), kl = keptList(); delete mem[gk]; delete kl[gk]; save("sj.kept", kl); Kept.del(gk); }
           var idx = pages().findIndex(function (p) { return p.key === cur; });
           S.page = idx >= 0 ? idx : 0; saveSettings();
           if (idx < 0) { state.key = null; refresh(false); }
@@ -1306,9 +1526,17 @@
       });
     });
   }
+  /** Places: which of them can be opened with no signal. */
+  function keptWords() {
+    var l = keptList(), ps = pages(), got = ps.filter(function (p) { return l[p.key]; });
+    if (!ps.length) return "";
+    var old = got.length ? Math.min.apply(null, got.map(function (p) { return l[p.key].at; })) : 0;
+    return (got.length ? (got.length < ps.length ? got.length + " of " + ps.length + " places are" : ps.length === 1 ? "This place is" : "All " + ps.length + " places are") + " kept on this device for when there is no signal" + (got.length > 1 ? ", the oldest from " : ", from ") + clockDay(old) + ". " : "") +
+      "Before a trip, add where you're going while you still have signal. For a spot with no name or postcode, type its latitude and longitude, like 57.05, -5.65.";
+  }
   function addPlace(p) {
     var np = { name: p.name, area: p.area || "", lat: p.lat, lon: p.lon };
-    var idx = S.saved.findIndex(function (x) { return near(x, np, 1); });
+    var idx = S.saved.findIndex(function (x) { return near(x, np, p.postcode || p.spot ? 0.2 : 1); }); // a postcode is exact, so it may sit close to a saved town
     if (idx < 0) { S.saved.push(np); idx = S.saved.length - 1; }
     S.page = idx + (S.useGps ? 1 : 0); saveSettings();
     closeSheet(); state.key = null; refresh(false);
@@ -1368,7 +1596,7 @@
       "<h3>App updates</h3>" + '<div id="updates"></div>' +
       '<details class="fold" id="aboutSec"><summary>About</summary><div class="fold-body">' +
       '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. " +
-      "Confidence comes from how closely the sources agree. The next-2-hours rain uses the high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name. With sharing on, it is also in the encrypted file in your own GitHub account.</p>" +
+      "Confidence comes from how closely the sources agree. The next-2-hours rain uses the high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name. It also goes to postcodes.io for your postcode, and so does a postcode you search for. With sharing on, it is also in the encrypted file in your own GitHub account.</p>" +
       '<p class="note credits">' + credits() + "</p></div></details>";
     openSheet("Settings", html, function () {
       updatePanel();
@@ -1519,6 +1747,7 @@
   function widgetLine(R, ci) {
     var next = R.hours.slice(ci, ci + 48), cur = next[0], today = localDate(Date.now() / 1000);
     var kind = function (H) { var g = E.group(H.code); return g === "snow" ? "Snow" : g === "thunder" ? "Thunderstorms" : "Rain"; };
+    if (next.slice(0, 24).every(function (H) { return H.pop == null; })) return "";
     if (cur.pop >= 50) {
       var dry = next.find(function (H) { return H.pop < 40; });
       return dry ? kind(cur) + " until " + hhmm(dry.t) + (localDate(dry.t) !== today ? " tomorrow" : "") : kind(cur) + " for the next 2 days";
@@ -1532,8 +1761,8 @@
     return cold.temp <= 0.5 ? "Frost expected" : "No rain expected";
   }
   var WDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
-  function publishWidget(R, where) {
-    publishWatch(R, where);
+  function publishWidget(R, where, at) { // at: when it was fetched, if it is a kept one (the watch then keeps what it has)
+    if (!at) publishWatch(R, where);
     if (!Native || !Native.widget || !R || !R.hours.length || !R.days.length) return Promise.resolve();
     var ci = currentIndex(R.hours), H = R.hours[ci], now = Date.now() / 1000, day = isDayAt(now, R.astro), code = nowCode(R, H), temp = nowTemp(R, ci);
     var days = R.days.slice(0, 4);
@@ -1543,7 +1772,7 @@
     return Promise.all(jobs).then(function (p) {
       var place = (where && where.name) || "Where you are", line = widgetLine(R, ci);
       var data = {
-        v: 1, temp: fT(temp), conf: H.confLabel, line: line, place: place, icon: p[0], at: Date.now(),
+        v: 1, temp: fT(temp), conf: H.confLabel, line: line, place: place, icon: p[0], at: at || Date.now(),
         spoken: place + ", " + fT(temp) + ", " + I.words(code, day) + ", " + H.confLabel.toLowerCase() + " confidence. " + line + ".",
         days: days.map(function (d, i) { return { name: WDAY.format(new Date(dateOf(d.date) * 1000)), hi: fT(d.max), lo: fT(d.min), dayIcon: p[1 + i], nightIcon: p[1 + days.length + i] }; })
       };
@@ -1710,13 +1939,19 @@
     var where = pg.gps ? load("sj.widgetWhere", null) : { lat: pg.lat, lon: pg.lon, name: pg.name, area: pg.area, gps: false };
     if (pg.gps && (!where || where.lat == null)) { var lc = load("sj.cache", null); if (lc && lc.key === "gps" && lc.where) where = lc.where; } // app not opened since 1.7: use the last forecast's place
     if (!where || where.lat == null) { done(); return; }
-    fetchAll(where).then(function (c) {
+    var began = Date.now(), soFar = null;
+    // 1.20: Android stops this job after 90 seconds, so on a very slow connection go on after 60 with what there is by then
+    Promise.race([fetchAll(where, { part: function (c) { soFar = c; } }), new Promise(function (r, no) { setTimeout(function () { if (soFar) r(soFar); else no(new Error("timed out")); }, 60000); })]).then(function (c) {
       c.key = pg.key;
-      var R = build(c.raw);
+      var R = build(c);
       try { peek(pg.key, R, c.where); } catch (e) { /* only a nicety */ }
-      var l = load("sj.cache", null); if (!l || l.key === pg.key) save("sj.cache", c); // the app opens with it straight away
-      return publishWidget(R, where);
-    }).catch(function () { /* no internet: keep what the widget shows */ }).then(done);
+      var l = load("sj.cache", null); if (!l || l.key === pg.key) keepLast(c); // the app opens with it straight away
+      return keep(c).then(function () { return publishWidget(R, where); }).then(function () { // 1.20: with time to spare, renew one other kept place too
+        if (!c.quick && !c.without && Date.now() - began < 25000) { state.key = pg.key; return Promise.race([topUp(8 * 3600000, 1), new Promise(function (r) { setTimeout(r, 35000); })]); }
+      });
+    }, function () { // no internet: this hour's figures from the forecast kept for the place
+      return Kept.get(pg.key).then(function (c) { if (c && c.raw && near(c.where, where, 20) && Date.now() - c.at < 5 * 86400000) return publishWidget(build(c), where, c.at); });
+    }).catch(function () { /* keep what the widget shows */ }).then(done);
   }
   if (/[?&]widget=1/.test(location.search)) { widgetRun(); return; }
 

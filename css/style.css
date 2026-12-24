@@ -136,7 +136,7 @@ a { color: var(--accent); }
 .col { display: contents; }
 .o-update { order: 0; } .o-hero { order: 1; } .o-hourly { order: 2; } .o-nowcast { order: 3; } .o-chart { order: 4; }
 .o-details { order: 5; } .o-uv { order: 6; } .o-daily { order: 7; }
-.layout.empty .card { display: none; }
+.layout.empty .card, .layout.empty #details { display: none; }
 @media (min-width: 820px) {
   .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); padding: 0 20px 28px; gap: 16px; align-items: start; }
   .col { display: grid; gap: 16px; align-content: start; min-width: 0; }
@@ -169,6 +169,7 @@ a { color: var(--accent); }
 @keyframes slideL { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes slideR { from { transform: translateX(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .warn { background: rgba(201, 55, 44, 0.35); border-radius: 12px; padding: 8px 10px; font-size: 14px; margin-bottom: 10px; text-shadow: none; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.warn.soft { background: rgba(20, 40, 70, 0.42); } /* 1.20: a quick forecast on a weak signal */
 @media (min-width: 820px) { .hero-temp { font-size: 120px; } }
 
 /* confidence */
@@ -444,6 +445,7 @@ input[type="search"], input[type="password"] {
 .btn.glassy { background: rgba(var(--tint), 0.5); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); text-shadow: none; }
 .link { background: none; border: 0; color: var(--accent); padding: 8px 0; cursor: pointer; font-weight: 600; }
 .link.sm { font-size: 13px; color: var(--text-2); font-weight: 500; padding: 8px 6px; }
+.res-note { padding: 10px 2px; }
 .result { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 2px; cursor: pointer; }
 .switch { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .switch input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }

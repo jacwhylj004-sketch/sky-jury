@@ -1,6 +1,6 @@
 {
-    "build":  18,
-    "name":  "1.18.0",
-    "notes":  "Tap a day to see how many sources expect rain, snow, cloud, sun or wind, and what each one says. 14 more forecast sources too. Sharing one Met Office call between your phone and tablet, and the German station forecast, need the 1.18.0 app from Google Drive.",
-    "shell":  2
+    "build": 20,
+    "name": "1.20.0",
+    "notes": "For remote places: forecasts for all your places stay on the device and open with no signal, a quick forecast from 7 sources comes first on a weak signal, and other services step in if the main one is down. Searching by latitude and longitude works too.",
+    "shell": 2
 }

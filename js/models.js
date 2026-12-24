@@ -56,7 +56,7 @@
     { id: "jma_seamless", name: "JMA GSM / MSM", org: "Japan Meteorological Agency", res: "5 to 55 km", family: "jma", weight: 0.6 },
     { id: "cma_grapes_global", name: "CMA GRAPES", org: "China Meteorological Administration", res: "15 km", family: "cma", weight: 0.5 },
     // 1.18
-    { id: "dwd_icon_d2_ruc_native", name: "DWD ICON-D2 RUC", org: "German Weather Service (DWD), new run every hour", res: "2 km", family: "dwd", weight: 0.9, hiRes: true, regional: true, kin: "icon", box: [42, 59, -6, 22] },
+    { id: "dwd_icon_d2_ruc_native", name: "DWD ICON-D2 RUC", edge: "d2", org: "German Weather Service (DWD), new run every hour", res: "2 km", family: "dwd", weight: 0.9, hiRes: true, regional: true, kin: "icon", box: [42, 59, -6, 22] },
     { id: "knmi_harmonie_arome_netherlands", name: "KNMI HARMONIE Netherlands", org: "Dutch Met Service (KNMI)", res: "2 km", family: "harmonie", weight: 0.85, hiRes: true, regional: true, kin: "knmi", box: [48, 57, -1, 12] },
     { id: "cmc_gem_hrdps_west", name: "Canada HRDPS West", org: "Environment Canada", res: "1 km", family: "cmc", weight: 0.8, hiRes: true, regional: true, kin: "gem", box: [46, 62, -142, -105] },
     { id: "chmi_aladin_cz_1km", name: "CHMI ALADIN Czechia", org: "Czech Hydrometeorological Institute", res: "1 km", family: "aladin", weight: 0.75, hiRes: true, regional: true, kin: "aladin", box: [47, 52.5, 10, 21] }
@@ -81,7 +81,7 @@
     { id: "ukmo_global_ensemble_mean_20km", name: "Met Office MOGREPS-G (mean)", org: "UK Met Office, worldwide, 10 days", res: "20 km", family: "ukmo", weight: 0.9, ens: true, kin: "mogreps", group: 2 },
     { id: "google_weathernext2_ensemble_mean", name: "Google WeatherNext 2 (ensemble mean)", org: "Google DeepMind machine-learning ensemble", res: "about 25 km", family: "google", weight: 0.9, ai: true, ens: true, group: 3 },
     { id: "dwd_icon_eu_eps_ensemble_mean", name: "DWD ICON-EU ensemble (mean)", org: "German Weather Service (DWD), Europe, 5 days", res: "13 km", family: "dwd", weight: 0.9, regional: true, ens: true, kin: "iconeps", group: 3, box: [28, 72, -26, 64] },
-    { id: "dwd_icon_d2_eps_ensemble_mean", name: "DWD ICON-D2 ensemble (mean)", org: "German Weather Service (DWD), 2 days", res: "2 km", family: "dwd", weight: 0.9, hiRes: true, regional: true, ens: true, kin: "iconeps", group: 3, box: [42, 59, -6, 22] },
+    { id: "dwd_icon_d2_eps_ensemble_mean", name: "DWD ICON-D2 ensemble (mean)", edge: "d2", org: "German Weather Service (DWD), 2 days", res: "2 km", family: "dwd", weight: 0.9, hiRes: true, regional: true, ens: true, kin: "iconeps", group: 3, box: [42, 59, -6, 22] },
     { id: "ncep_hgefs025_ensemble_mean", name: "NOAA HGEFS (mean)", org: "US National Weather Service (NOAA), 62 runs, half of them machine-learned", res: "25 km", family: "noaa", weight: 0.5, ens: true, group: 4 },
     { id: "cmc_gem_geps_ensemble_mean", name: "Canada GEPS (mean)", org: "Environment Canada", res: "39 km", family: "cmc", weight: 0.5, ens: true, group: 4 },
     { id: "meteoswiss_icon_ch1_ensemble_mean", name: "MeteoSwiss ICON-CH1 ensemble (mean)", org: "MeteoSwiss", res: "1 km", family: "dwd", weight: 0.85, hiRes: true, regional: true, ens: true, kin: "ch1", group: 4, box: [42, 51, -1, 18] },
@@ -120,6 +120,20 @@
   var api = { MODELS: MODELS, ENSEMBLE: ENSEMBLE, ENS_VARS: ENS_VARS, EXTRA: EXTRA, VARS: VARS, NOWCAST: NOWCAST, all: MODELS.concat(ENSEMBLE, EXTRA) };
   /** Is this source worth asking for a forecast here? */
   api.covers = function (m, lat, lon) { return !m.box || (lat >= m.box[0] && lat <= m.box[1] && lon >= m.box[2] && lon <= m.box[3]); };
+  /*
+   * 1.19 (Jac): a source with no forecast for the exact spot uses its nearest point within reason, NEAR km. DWD's 2 km area ends in
+   * the west of Great Britain, along this line of [latitude, longitude], found on 24 Dec 2026 by asking for points on both sides.
+   */
+  var NEAR = 50, D2_WEST = [[49.5, -1.69], [50, -1.73], [51, -2.04], [51.5, -2.21], [52, -2.34], [52.5, -2.46], [53, -2.59], [53.5, -2.72], [54, -2.85], [54.5, -3.02], [55, -3.15], [55.5, -3.33], [56, -3.5], [56.5, -3.67], [57, -3.8]];
+  api.NEAR = NEAR;
+  /** The nearest point a model covers, { lat, lon, km }, when the place is just outside its area; null when it is inside or too far. */
+  api.nearest = function (m, lat, lon) {
+    if (m.edge !== "d2" || lat < D2_WEST[0][0] || lat > D2_WEST[D2_WEST.length - 1][0]) return null;
+    var i = 1; while (lat > D2_WEST[i][0]) i++;
+    var a = D2_WEST[i - 1], b = D2_WEST[i], west = a[1] + (b[1] - a[1]) * (lat - a[0]) / (b[0] - a[0]) + 0.05; // a little inside the line
+    var km = (west - lon) * 111.2 * Math.cos(lat * Math.PI / 180);
+    return lon >= west - 0.05 || km > NEAR ? null : { lat: lat, lon: Math.round(west * 1000) / 1000, km: km };
+  };
   api.byId = {};
   api.all.forEach(function (m) { api.byId[m.id] = m; });
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SJModels = api;

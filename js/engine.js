@@ -135,6 +135,19 @@
     return { grid: grid, members: members };
   }
 
+  /**
+   * 1.20: the hours to line everything up with when the main request failed but other services answered: the ensembles' own hours,
+   * or else every hour from today's midnight for ten days (tz: the time zone to use). No model of the main request counts then.
+   */
+  function gridWithout(ens, tz, now) {
+    var j = (Array.isArray(ens) ? ens : [ens]).filter(function (x) { return x && !x.error && x.hourly && x.hourly.time && x.hourly.time.length; })[0];
+    if (j) return fromOpenMeteo({ hourly: { time: j.hourly.time }, timezone: j.timezone, utc_offset_seconds: j.utc_offset_seconds, elevation: j.elevation });
+    var t = Math.floor((now != null ? now : Date.now() / 1000) / 3600) * 3600, local = dayFormatter(tz || "UTC"), times = [];
+    for (var back = 0; back < 24 && local(t).hour !== 0; back++) t -= 3600;
+    for (var i = 0; i < 240; i++) times.push(t + i * 3600);
+    return fromOpenMeteo({ hourly: { time: times }, timezone: tz || "UTC" });
+  }
+
   function blank(grid) {
     var d = {};
     Models.VARS.forEach(function (v) { d[v] = new Array(grid.times.length).fill(null); });
@@ -173,6 +186,28 @@
     });
   }
 
+  /** How much a forecast for a point this many km away counts: all of it up to 5 km, half at 30 km, a quarter from 42 km. */
+  function nearScale(km) { return km == null || km <= 5 ? 1 : Math.max(0.25, 1 - (km - 5) / 50); }
+  var RAIN_KM = 30; // rain and the weather picture change too much over a longer distance
+  function dropRain(d) { ["precipitation", "precipitation_probability", "weather_code"].forEach(function (v) { if (d[v]) d[v] = d[v].map(function () { return null; }); }); }
+
+  /**
+   * 1.19: sources whose area ends just short of the place, asked for their nearest point: [{ id, km, json }]. Up to 30 km away
+   * everything counts; further away the rain and the weather picture are left out.
+   */
+  function fromNearby(list, grid) {
+    var idx = indexOf(grid);
+    return (list || []).filter(function (a) { return a && a.json && a.json.hourly && Models.byId[a.id]; }).map(function (a) {
+      var d = blank(grid), h = a.json.hourly, times = h.time || [];
+      Models.VARS.forEach(function (v) {
+        var arr = h[v] || h[v + "_" + a.id];
+        if (arr) times.forEach(function (t, k) { var i = idx[t]; if (i != null && arr[k] != null && !isNaN(arr[k])) d[v][i] = arr[k]; });
+      });
+      if (a.km > RAIN_KM) dropRain(d);
+      return { meta: Models.byId[a.id], d: d, ok: d.temperature_2m.some(function (x) { return x != null; }), scale: nearScale(a.km), near: a.km };
+    });
+  }
+
   var METNO_CODES = { clearsky: 0, fair: 1, partlycloudy: 2, cloudy: 3, fog: 45,
     lightrainshowers: 80, rainshowers: 81, heavyrainshowers: 82, lightrain: 61, rain: 63, heavyrain: 65,
     lightsleet: 71, sleet: 73, heavysleet: 75, lightsleetshowers: 85, sleetshowers: 85, heavysleetshowers: 86,
@@ -185,7 +220,7 @@
   }
 
   /** MET Norway Locationforecast 2.0 (compact or complete). Only the hourly part is used. */
-  function fromMetNo(json, grid) {
+  function fromMetNo(json, grid, alone) { // alone (1.20): Open-Meteo is down, so its six-hourly part is filled in between
     var meta = Models.byId.metno_locationforecast, d = blank(grid), idx = indexOf(grid), any = false;
     var ts = (json && json.properties && json.properties.timeseries) || [];
     ts.forEach(function (e) {
@@ -209,6 +244,21 @@
         if (n1.details && n1.details.probability_of_precipitation != null) d.precipitation_probability[j] = n1.details.probability_of_precipitation;
         if (n1.summary) d.weather_code[j] = metnoCode(n1.summary.symbol_code);
       }
+      var n6 = alone && !n1 && e.data && e.data.next_6_hours;
+      if (n6) for (var h = 1; h <= 6; h++) { // the six hours' rain, spread evenly
+        var k = idx[t + h * 3600]; if (k == null) continue;
+        if (n6.details && n6.details.precipitation_amount != null) d.precipitation[k] = n6.details.precipitation_amount / 6;
+        if (n6.details && n6.details.probability_of_precipitation != null) d.precipitation_probability[k] = n6.details.probability_of_precipitation;
+        if (n6.summary) d.weather_code[k] = metnoCode(n6.summary.symbol_code);
+      }
+    });
+    if (alone) ["temperature_2m", "apparent_temperature", "relative_humidity_2m", "cloud_cover", "wind_speed_10m", "wind_gusts_10m", "dew_point_2m", "pressure_msl"].forEach(function (v) {
+      var a = d[v], last = null;
+      a.forEach(function (x, i) {
+        if (x == null) return;
+        if (last != null && i - last > 1 && i - last <= 6) for (var q = last + 1; q < i; q++) a[q] = a[last] + (x - a[last]) * (q - last) / (i - last);
+        last = i;
+      });
     });
     return { meta: meta, d: d, ok: any };
   }
@@ -411,7 +461,8 @@
       d.relative_humidity_2m[i] = Math.min(100, 100 * Math.exp(17.62 * D / (243.12 + D) - 17.62 * T / (243.12 + T)));
     });
     var km = station && station.km != null ? station.km : 0;
-    return { meta: meta, d: d, ok: d.temperature_2m.some(function (x) { return x != null; }), scale: km <= 5 ? 1 : Math.max(0.5, 1 - (km - 5) / 50), station: station };
+    if (km > RAIN_KM) dropRain(d);
+    return { meta: meta, d: d, ok: d.temperature_2m.some(function (x) { return x != null; }), scale: nearScale(km), station: station };
   }
 
   // ---------- local dates ----------
@@ -466,12 +517,14 @@
   function consensus(grid, members, opts) {
     opts = opts || {};
     var now = opts.now != null ? opts.now : Date.now() / 1000;
+    // 1.20: a kept forecast is as old as its fetching (opts.at, seconds), so its hours are further ahead than they look, and it is less sure
+    var from = opts.at != null ? Math.min(now, opts.at) : now, trust = keptTrust((now - from) / 3600, opts.km);
     var local = dayFormatter(grid.tz);
     var hours = [];
     var used = members.filter(function (m) { return m.ok; });
 
     grid.times.forEach(function (t, i) {
-      var lead = Math.max(0, (t - now) / 3600);
+      var lead = Math.max(0, (t - from) / 3600);
       var temp = collect(used, "temperature_2m", i, lead);
       if (temp.length === 0) return;
       var H = { t: t, i: i, lead: lead, local: local(t) };
@@ -517,15 +570,26 @@
       var cT = scoreSpread(rt.sd, 1.5), cR = H.pop == null ? 60 : scoreRain(H.pop), cW = H.windSd == null ? 60 : scoreSpread(H.windSd, 6);
       var conf = 0.4 * cT + 0.4 * cR + 0.2 * cW;
       if (rt.n < 3) conf *= 0.7;
+      conf *= trust;
       H.conf = Math.round(conf); H.confLabel = label(conf);
       H.confParts = { temp: Math.round(cT), rain: Math.round(cR), wind: Math.round(cW) };
       hours.push(H);
     });
 
-    return { hours: hours, days: daily(grid, used, hours, local, now), members: members, grid: grid };
+    return { hours: hours, days: daily(grid, used, hours, local, now, from, trust), members: members, grid: grid };
   }
 
-  function daily(grid, members, hours, local, now) {
+  /**
+   * 1.20: how much of its confidence a kept forecast still has. Judgement calls: a fifth less for each day of age (about how much faster
+   * errors grow with each day ahead), and less with distance, down to 60% at 50 miles. Never under 30%.
+   */
+  function keptTrust(hours, km) {
+    var age = hours > 1 ? 1 - 0.2 * (hours - 1) / 24 : 1, far = km > 5 ? 1 - 0.4 * Math.min(1, (km - 5) / 75) : 1;
+    return Math.max(0.3, age * far);
+  }
+
+  function daily(grid, members, hours, local, now, from, trust) {
+    var today = local(now).date;
     var byDate = {}, dates = [];
     grid.times.forEach(function (t, i) {
       var l = local(t);
@@ -537,8 +601,9 @@
 
     var days = [];
     dates.forEach(function (date, di) {
+      if (date < today) return; // 1.20: a forecast kept since yesterday or before starts at today
       var idxs = byDate[date];
-      var lead = Math.max(0, (grid.times[idxs[0]] - now) / 3600 + 12);
+      var lead = Math.max(0, (grid.times[idxs[0]] - from) / 3600 + 12);
       // Rain, wind and the day's picture only count the hours still to come (rain is labelled by the end of its
       // hour, so the hour in progress counts). Highs and lows use the whole day.
       var ahead = idxs.filter(function (i) { return grid.times[i] > now; });
@@ -590,15 +655,15 @@
         if (span.length < 3) return null;
         // rain is labelled by the end of its hour, so the first hour's rain fell before this part began
         var wet = span.slice(1), left = wet.filter(function (i) { return grid.times[i] > now; }), use = left.length ? left : wet;
-        var s = spanStats(members, span, use, Math.max(0, (grid.times[span[0]] - now) / 3600 + 6));
+        var s = spanStats(members, span, use, Math.max(0, (grid.times[span[0]] - from) / 3600 + 6));
         if (!s) return null;
-        var o = spanResult(s);
+        var o = spanResult(s, trust);
         o.code = spanPicture(s, use.map(function (i) { return hourByIndex[i]; }).filter(Boolean));
         o.from = grid.times[span[0]]; o.to = grid.times[span[span.length - 1]];
         o.partial = left.length > 0 && left.length < wet.length; o.over = !left.length;
         return o;
       }
-      var out = spanResult(st);
+      var out = spanResult(st, trust);
       out.date = date; out.partial = ahead.length < idxs.length; out.code = code; out.nightCode = nightCode;
       out.day = dayPart; out.night = nightPart;
       days.push(out);
@@ -708,12 +773,13 @@
   }
 
   /** The combined figures, the confidence and each source's own figures for one run of hours. */
-  function spanResult(s) {
+  function spanResult(s, trust) {
     var rMax = s.rMax, rMin = s.rMin, rSum = s.rSum, rGust = s.rGust, rWind = s.rWind, pop = s.pop;
     var tSd = ((rMax ? rMax.sd : 0) + (rMin ? rMin.sd : 0)) / 2;
     var cT = scoreSpread(tSd, 1.5), cR = pop == null ? 60 : scoreRain(pop), cW = rWind ? scoreSpread(rWind.sd, 6) : 60;
     var conf = 0.45 * cT + 0.4 * cR + 0.15 * cW;
     if (s.per.length < 3) conf *= 0.7;
+    conf *= trust;
     var values = {};
     s.per.forEach(function (p) {
       values[p.id] = { max: p.max, min: p.min, sum: p.sum, outMax: !!(rMax && rMax.dropped[p.id]), outMin: !!(rMin && rMin.dropped[p.id]), outSum: !!(rSum && rSum.dropped[p.id]), says: p.says };
@@ -864,8 +930,8 @@
 
   var api = { robust: robust, wmedian: wmedian, circularMean: circularMean, group: group, consensusCode: consensusCode,
     fromOpenMeteo: fromOpenMeteo, fromEnsemble: fromEnsemble, fromMetNo: fromMetNo, fromMetOffice: fromMetOffice, metnoCode: metnoCode,
-    fromBlended: fromBlended, bpfCompact: bpfCompact, chanceOver: chanceOver, fromMosmix: fromMosmix, mosmixTrim: mosmixTrim, sourceSays: sourceSays, split: split,
-    consensus: consensus, label: label, dayFormatter: dayFormatter, picture: picture,
+    fromBlended: fromBlended, bpfCompact: bpfCompact, chanceOver: chanceOver, fromMosmix: fromMosmix, fromNearby: fromNearby, nearScale: nearScale, mosmixTrim: mosmixTrim, sourceSays: sourceSays, split: split,
+    gridWithout: gridWithout, keptTrust: keptTrust, consensus: consensus, label: label, dayFormatter: dayFormatter, picture: picture,
     nowcast: nowcast, intensity: intensity, uvBlend: uvBlend, uvLevel: uvLevel, burnMinutes: burnMinutes };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SJEngine = api;
 })(this);

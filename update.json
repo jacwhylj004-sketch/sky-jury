@@ -1,13 +1,13 @@
 {
-    "build":  18,
-    "name":  "1.18.0",
+    "build":  20,
+    "name":  "1.20.0",
     "shell":  2,
-    "notes":  "Tap a day to see how many sources expect rain, snow, cloud, sun or wind, and what each one says. 14 more forecast sources too. Sharing one Met Office call between your phone and tablet, and the German station forecast, need the 1.18.0 app from Google Drive.",
+    "notes":  "For remote places: forecasts for all your places stay on the device and open with no signal, a quick forecast from 7 sources comes first on a weak signal, and other services step in if the main one is down. Searching by latitude and longitude works too.",
     "files":  [
                   {
                       "path":  "index.html",
-                      "sha256":  "786b87f8235f507b8d8800e0939c607e8d2f804a9b1275f60454c646217dac2c",
-                      "size":  3955
+                      "sha256":  "d0a3f76f51aa57ea8841381e6fc333726c600935e1acdc69b60ede16a5a087d3",
+                      "size":  4057
                   },
                   {
                       "path":  "manifest.webmanifest",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "dfe4eb9d9e833cbe5b93c8098aeebc3cf3c87bc50967aaff637f649ddfeef9a4",
-                      "size":  1429
+                      "sha256":  "840de83acd26de93a0ecaf720c66bc6498bc690fbcbefb08dcc92b7a0915d9f9",
+                      "size":  1464
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "582f0e3304b029e8ff9fbd5d9b536a23334e6615ef8a9cdbe8175b01700d3dfb",
-                      "size":  336
+                      "sha256":  "c196bcb29df148e79af257b2dc4716e630b9ba51106b4edecdc9d1f80e42d738",
+                      "size":  328
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "af5593030e3bf4e6dc4d5948bde724a84a0d5e689c0c45c97c6cea9f13301268",
-                      "size":  30733
+                      "sha256":  "19c08d19ed73983dfe01595422844781f313ac815e73f891ced9c7cc8e45b25c",
+                      "size":  30887
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "4246e18afd195a8187eeaa444289e29f3120203af3cb2ce9db2cfe9fe70ea8bb",
-                      "size":  131293
+                      "sha256":  "34efdb9ce70de67eeaf1423adca4a80a0859ac09b29d0cf5cf329e4688d52371",
+                      "size":  151159
                   },
                   {
                       "path":  "js/chart.js",
@@ -61,8 +61,8 @@
                   },
                   {
                       "path":  "js/engine.js",
-                      "sha256":  "5bc19d42b479c7b7c4647cb68973d125a564799e4b26c3e44407cd08a89c358f",
-                      "size":  49739
+                      "sha256":  "d1b404ba67b3b1a31291218b1ead1ff44c37a08a9e97a784874f73df42daf284",
+                      "size":  54258
                   },
                   {
                       "path":  "js/icons.js",
@@ -71,8 +71,18 @@
                   },
                   {
                       "path":  "js/models.js",
-                      "sha256":  "4b73b30210d5e887346641a4266ffb784027ab2a1264b259cffa6ad97e561c05",
-                      "size":  14808
+                      "sha256":  "9f860c552c4f16e52124cfa33a6ca94e04e93f903a312cb2becb8a8a79bb65e9",
+                      "size":  16011
+                  },
+                  {
+                      "path":  "js/offline.js",
+                      "sha256":  "80c0bb89d36c9c74475be8ac046badd1c42fac72b19df6dfb53212b0980298a3",
+                      "size":  6893
+                  },
+                  {
+                      "path":  "js/postcode.js",
+                      "sha256":  "dbb2a940514ba0386869a5f2181c2e01aa492f2a11ab26ef04bbb9a22d916c83",
+                      "size":  4925
                   },
                   {
                       "path":  "js/share.js",
