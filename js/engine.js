@@ -149,20 +149,25 @@
   /**
    * 1.9: Open-Meteo's ensemble means (models.js ENSEMBLE), lined up hour by hour with the main forecast's hours.
    * They carry no rain, rain chance or weather picture, so they never vote on those.
+   * 1.18: asked for in several smaller requests, so json can be a list of answers (a missing one is skipped).
    */
   function fromEnsemble(json, grid) {
-    var h = (json && json.hourly) || {}, times = h.time || [], idx = indexOf(grid);
+    var idx = indexOf(grid), list = (Array.isArray(json) ? json : [json]).filter(function (j) { return j && !j.error && j.hourly; });
     return Models.ENSEMBLE.map(function (m) {
       var d = blank(grid), any = false;
-      Models.ENS_VARS.forEach(function (v) {
-        var arr = h[v + "_" + m.id];
-        if (!arr) return;
-        for (var k = 0; k < times.length; k++) {
-          var i = idx[times[k]];
-          if (i == null || arr[k] == null || isNaN(arr[k])) continue;
-          d[v][i] = arr[k];
-          if (v === "temperature_2m") any = true;
-        }
+      list.forEach(function (j) {
+        var h = j.hourly, times = h.time || [];
+        Models.ENS_VARS.forEach(function (v) {
+          // an answer for one model alone has no model name on its lists
+          var arr = h[v + "_" + m.id] || (j.only === m.id ? h[v] : null);
+          if (!arr) return;
+          for (var k = 0; k < times.length; k++) {
+            var i = idx[times[k]];
+            if (i == null || arr[k] == null || isNaN(arr[k])) continue;
+            d[v][i] = arr[k];
+            if (v === "temperature_2m") any = true;
+          }
+        });
       });
       return { meta: m, d: d, ok: any };
     });
@@ -236,6 +241,179 @@
     return { meta: meta, d: d, ok: any, place: loc && loc.name };
   }
 
+  // ---------- Met Office blended forecast (1.18) ----------
+  /*
+   * The Met Office's final blend of its own and other centres' models, for about 8,700 sites. The answer (CoverageJSON) gives
+   * each quantity at 5% to 95% likelihood; the middle one (50%) is the forecast, and the rain chance is read off where
+   * the hourly rain passes 0.1 mm. Hourly to about 5 days, then every 3 hours. Units as the Met Office's own published
+   * files (checked 2026-12-24): kelvin, pascals, metres (rain too), m/s, and 0 to 1 for cloud and humidity.
+   */
+  var BPF_NAMES = { temp: /^airTemperature(1p5m)?$/, feels: /^feelsLikeTemperature(1p5m)?$/, hum: /^relativeHumidity(1p5m)?$/, press: /^airPressureAtSeaLevel$/,
+    wind: /^windSpeed10m$/, gust1: /^windSpeedOfGust10mMaximumPt01h$/, gust3: /^windSpeedOfGust10mMaximumPt03h$/, dir: /^windFromDirection10m(Mean)?$/, vis: /^visibilityInAir(1p5m)?$/,
+    cloud: /^cloudAreaFraction$/, rain1: /^lweThicknessOfPrecipitationAmountSumPt01h$/, rain3: /^lweThicknessOfPrecipitationAmountSumPt03h$/, code1: /^weatherCodePt01h$/, code3: /^weatherCodePt03h$/ };
+
+  /** Chance (0 to 100) that a quantity is at least limit, from its values at rising percentiles. */
+  function chanceOver(pct, vals, limit) {
+    var a = [];
+    pct.forEach(function (p, i) { if (vals[i] != null) a.push([+p, vals[i]]); });
+    if (!a.length) return null;
+    a.sort(function (x, y) { return x[0] - y[0]; });
+    var first = a[0], last = a[a.length - 1];
+    if (first[1] >= limit) return 100 - first[0] / 2;
+    if (last[1] < limit) return (100 - last[0]) * Math.max(0, last[1]) / limit;
+    for (var i = 1; i < a.length; i++) if (a[i][1] >= limit) {
+      var x0 = a[i - 1], x1 = a[i];
+      return 100 - (x0[0] + (x1[0] - x0[0]) * (limit - x0[1]) / (x1[1] - x0[1]));
+    }
+    return 0;
+  }
+
+  /** The Met Office's answer cut down to what the app uses: { site: {lat, lon, alt}, s: { name: {t, v, p} } }. */
+  function bpfCompact(json) {
+    var covs = json && (json.coverages || (json.ranges ? [json] : [])), out = { site: null, s: {} };
+    (covs || []).forEach(function (c) {
+      var dom = c.domain && c.domain.axes ? c.domain : json.domain, ax = dom && dom.axes;
+      if (!ax || !ax.t || !ax.t.values) return;
+      if (!out.site && ax.x && ax.y && ax.x.values && ax.y.values) out.site = { lat: +ax.y.values[0], lon: +ax.x.values[0], alt: ax.z && ax.z.values ? +ax.z.values[0] : null };
+      var times = ax.t.values.map(function (t) { return Date.parse(t) / 1000; });
+      Object.keys(c.ranges || {}).forEach(function (id) {
+        var name = Object.keys(BPF_NAMES).find(function (k) { return BPF_NAMES[k].test(id); }), R = c.ranges[id];
+        if (!name || !R || !R.values) return;
+        var names = R.axisNames || ["t"], shape = R.shape || [R.values.length], step = [], k = 1;
+        for (var q = names.length - 1; q >= 0; q--) { step[q] = k; k *= shape[q]; }
+        var ti = names.indexOf("t"), pi = names.findIndex(function (a) { return /percentile/i.test(a); });
+        if (ti < 0) return;
+        var pct = pi >= 0 && ax[names[pi]] && ax[names[pi]].values ? ax[names[pi]].values.map(Number) : null;
+        var mid = pct ? pct.indexOf(50) : 0;
+        if (mid < 0) return;
+        var at = function (p, t) { return R.values[p * (pi >= 0 ? step[pi] : 0) + t * step[ti]]; };
+        var P = (c.parameters || json.parameters || {})[id], unit = P && P.unit ? JSON.stringify(P.unit) : "";
+        var conv = function (v) {
+          if (v == null || isNaN(v)) return null;
+          if (name === "temp" || name === "feels") return v > 150 ? v - 273.15 : v;
+          if (name === "press") return v > 2000 ? v / 100 : v;
+          if (name === "wind" || name === "gust1" || name === "gust3") return v * 3.6;
+          if (name === "cloud" || name === "hum") return /%/.test(unit) ? v : v * 100;
+          if (name === "rain1" || name === "rain3") return /mm|kg/.test(unit) ? v : v * 1000;
+          return v;
+        };
+        var o = { t: [], v: [] }, rain = name === "rain1" || name === "rain3";
+        if (rain && pct) o.p = [];
+        times.forEach(function (t, i) {
+          var v = conv(at(mid, i));
+          if (v == null) return;
+          o.t.push(t); o.v.push(Math.round(v * 100) / 100);
+          if (o.p) o.p.push(Math.round(chanceOver(pct, pct.map(function (x, j) { return conv(at(j, i)); }), WET)));
+        });
+        if (o.t.length) out.s[name] = o;
+      });
+    });
+    return out;
+  }
+
+  /** The cut-down blended forecast lined up with the app's hours. Three-hourly parts are filled in between. */
+  function fromBlended(c, grid) {
+    var meta = Models.byId.metoffice_blended, d = blank(grid), idx = indexOf(grid), S = (c && c.s) || {};
+    function smooth(name, v) { // quantities at a moment: straight line between the times given, up to 3 hours apart
+      var o = S[name]; if (!o) return;
+      o.t.forEach(function (t, k) {
+        if (idx[t] != null) d[v][idx[t]] = o.v[k];
+        if (!k) return;
+        var t0 = o.t[k - 1], gap = t - t0;
+        if (gap <= 3600 || gap > 3 * 3600) return;
+        for (var x = t0 + 3600; x < t; x += 3600) if (idx[x] != null) d[v][idx[x]] = o.v[k - 1] + (o.v[k] - o.v[k - 1]) * (x - t0) / gap;
+      });
+    }
+    function hold(name, v, hours, share, prob) { // quantities over a period: given at its end, used for each hour in it
+      var o = S[name]; if (!o) return;
+      o.t.forEach(function (t, k) {
+        for (var h = 0; h < hours; h++) {
+          var i = idx[t - h * 3600];
+          if (i == null || d[v][i] != null) continue;
+          d[v][i] = share ? o.v[k] / hours : o.v[k];
+          if (prob && o.p && o.p[k] != null) d.precipitation_probability[i] = o.p[k];
+        }
+      });
+    }
+    smooth("temp", "temperature_2m"); smooth("feels", "apparent_temperature"); smooth("hum", "relative_humidity_2m"); smooth("press", "pressure_msl");
+    smooth("wind", "wind_speed_10m"); smooth("cloud", "cloud_cover"); smooth("vis", "visibility");
+    hold("dir", "wind_direction_10m", 1); hold("dir", "wind_direction_10m", 3);
+    hold("gust1", "wind_gusts_10m", 1); hold("gust3", "wind_gusts_10m", 3);
+    hold("rain1", "precipitation", 1, true, true); hold("rain3", "precipitation", 3, true, true);
+    ["code1", "code3"].forEach(function (n) {
+      var o = S[n]; if (!o) return;
+      o.t.forEach(function (t, k) {
+        for (var h = 0; h < (n === "code1" ? 1 : 3); h++) {
+          var i = idx[t - h * 3600];
+          if (i != null && d.weather_code[i] == null && MO_CODES.hasOwnProperty(o.v[k])) d.weather_code[i] = MO_CODES[o.v[k]];
+        }
+      });
+    });
+    dewFrom(d);
+    return { meta: meta, d: d, ok: d.temperature_2m.some(function (x) { return x != null; }), site: c && c.site };
+  }
+
+  /** Dew point from temperature and humidity (Magnus formula), where a source gives only those. */
+  function dewFrom(d) {
+    d.temperature_2m.forEach(function (T, i) {
+      var h = d.relative_humidity_2m[i];
+      if (T == null || !h || d.dew_point_2m[i] != null) return;
+      var g = Math.log(h / 100) + 17.62 * T / (243.12 + T);
+      d.dew_point_2m[i] = 243.12 * g / (17.62 - g);
+    });
+  }
+
+  // ---------- DWD MOSMIX (1.18) ----------
+  /** DWD's file (over 100 quantities, 300 KB) cut down to the ones used here. */
+  function mosmixTrim(xml) {
+    xml = xml || "";
+    var a = xml.indexOf("<dwd:TimeStep>"), b = xml.lastIndexOf("</dwd:TimeStep>"); if (a < 0 || b < 0) return null;
+    return xml.slice(a, b + 15).replace(/\s+/g, "") + ["TTT", "Td", "N", "FF", "DD", "FX1", "RR1c", "R101", "PPPP", "VV", "ww"].map(function (n) {
+      var at = xml.indexOf('elementName="' + n + '"'), e = xml.indexOf("</dwd:value>", at);
+      return at < 0 || e < 0 ? "" : xml.slice(at, e + 12).replace(/\s+/g, " ");
+    }).join("");
+  }
+  /*
+   * DWD's station forecast: ICON and ECMWF corrected with what that weather station has measured over the years. Kelvin, m/s and
+   * pascals; rain is for the hour before the time given. station: { id, km, elev }. The temperature is moved to the
+   * height of the place (6.5 °C a kilometre), and a station further away counts for less.
+   */
+  function fromMosmix(xml, grid, station) {
+    var meta = Models.byId.dwd_mosmix, d = blank(grid), idx = indexOf(grid);
+    var times = [], re = /<dwd:TimeStep>([^<]+)</g, m;
+    while ((m = re.exec(xml || ""))) times.push(Date.parse(m[1]) / 1000);
+    function el(name) {
+      var at = (xml || "").indexOf('elementName="' + name + '"'); if (at < 0) return null;
+      var a = xml.indexOf("<dwd:value>", at), b = xml.indexOf("</dwd:value>", a); if (a < 0 || b < 0) return null;
+      return xml.slice(a + 11, b).trim().split(/\s+/).map(function (x) { return x === "-" ? null : +x; });
+    }
+    var up = station && station.elev != null && grid.elevation != null ? (station.elev - grid.elevation) * 0.0065 : 0;
+    function put(name, v, f) {
+      var a = el(name); if (!a || a.length !== times.length) return;
+      a.forEach(function (x, k) { var i = idx[times[k]]; if (i != null && x != null && !isNaN(x)) { var y = f(x, k); if (y != null) d[v][i] = y; } });
+    }
+    put("TTT", "temperature_2m", function (x) { return x - 273.15 + up; });
+    put("Td", "dew_point_2m", function (x) { return x - 273.15; });
+    put("N", "cloud_cover", function (x) { return x; });
+    put("FF", "wind_speed_10m", function (x) { return x * 3.6; });
+    put("DD", "wind_direction_10m", function (x) { return x; });
+    put("FX1", "wind_gusts_10m", function (x) { return x * 3.6; });
+    put("RR1c", "precipitation", function (x) { return x; });
+    put("R101", "precipitation_probability", function (x) { return x; });
+    put("PPPP", "pressure_msl", function (x) { return x / 100; });
+    put("VV", "visibility", function (x) { return x; });
+    var SLEET = { 49: 48, 68: 71, 69: 73, 83: 85, 84: 86 };
+    put("ww", "weather_code", function (x) { return x < 4 ? null : SLEET[x] || (group(x) !== "dry" ? x : null); });
+    d.weather_code.forEach(function (c, i) { var n = d.cloud_cover[i]; if (c == null && n != null) d.weather_code[i] = n < 20 ? 0 : n < 45 ? 1 : n < 75 ? 2 : 3; });
+    d.temperature_2m.forEach(function (T, i) { // humidity from temperature and dew point
+      var D = d.dew_point_2m[i]; if (T == null || D == null) return;
+      if (D > T) D = d.dew_point_2m[i] = T;
+      d.relative_humidity_2m[i] = Math.min(100, 100 * Math.exp(17.62 * D / (243.12 + D) - 17.62 * T / (243.12 + T)));
+    });
+    var km = station && station.km != null ? station.km : 0;
+    return { meta: meta, d: d, ok: d.temperature_2m.some(function (x) { return x != null; }), scale: km <= 5 ? 1 : Math.max(0.5, 1 - (km - 5) / 50), station: station };
+  }
+
   // ---------- local dates ----------
   function dayFormatter(tz) {
     var f;
@@ -249,6 +427,7 @@
   }
 
   // ---------- the consensus ----------
+  // share: how many different forecasts of the family are present (near-copies count as one, see tally)
   function weightOf(meta, lead, famCount) {
     var w = meta.weight;
     if (meta.hiRes && lead <= 48) w *= 1.25;
@@ -257,16 +436,31 @@
     return w / Math.sqrt(famCount);
   }
 
+  /**
+   * 1.18: how a family's vote is split. Sources marked with the same "kin" in models.js are near-copies of one
+   * another (the same model at another size, or a site forecast made from it), so together they get the vote of one;
+   * then the family's different forecasts share as before (each divided by the square root of how many there are).
+   * A source's own scale (a weather station further away counts less) comes on top.
+   */
+  function tally(members) {
+    var kin = {}, fam = {};
+    members.forEach(function (m) {
+      var k = m.meta.kin || m.meta.id;
+      if (!kin[k]) { kin[k] = 0; fam[m.meta.family] = (fam[m.meta.family] || 0) + 1; }
+      kin[k]++;
+    });
+    return function (m, lead) {
+      var n = kin[m.meta.kin || m.meta.id], w = weightOf(m.meta, lead, fam[m.meta.family]);
+      if (n > 1) w /= n;
+      return m.scale != null ? w * m.scale : w;
+    };
+  }
+
   /** Gathers [{id, v, w}] for one quantity at one hour. */
   function collect(members, v, i, lead) {
-    var present = [], fam = {};
-    members.forEach(function (m) {
-      var arr = m.d[v];
-      if (!m.ok || !arr || arr[i] == null || isNaN(arr[i])) return;
-      present.push(m);
-      fam[m.meta.family] = (fam[m.meta.family] || 0) + 1;
-    });
-    return present.map(function (m) { return { id: m.meta.id, v: m.d[v][i], w: weightOf(m.meta, lead, fam[m.meta.family]) }; });
+    var present = members.filter(function (m) { var arr = m.d[v]; return m.ok && arr && arr[i] != null && !isNaN(arr[i]); });
+    var weigh = tally(present);
+    return present.map(function (m) { return { id: m.meta.id, v: m.d[v][i], w: weigh(m, lead) }; });
   }
 
   function consensus(grid, members, opts) {
@@ -351,35 +545,9 @@
       if (!ahead.length) ahead = idxs;
       var isAhead = {};
       ahead.forEach(function (i) { isAhead[i] = true; });
-      var per = [], fam = {};
-      members.forEach(function (m) {
-        var T = m.d.temperature_2m; if (!T) return;
-        var vals = idxs.map(function (i) { return T[i]; }).filter(function (x) { return x != null; });
-        if (vals.length < Math.min(20, idxs.length - 2)) return; // the source must cover nearly the whole day
-        var P = m.d.precipitation, G = m.d.wind_gusts_10m, W = m.d.wind_speed_10m, PP = m.d.precipitation_probability;
-        var sum = 0, hasP = false, gmax = null, wmax = null, ppmax = null;
-        ahead.forEach(function (i) {
-          if (P && P[i] != null) { sum += P[i]; hasP = true; }
-          if (G && G[i] != null) gmax = gmax == null ? G[i] : Math.max(gmax, G[i]);
-          if (W && W[i] != null) wmax = wmax == null ? W[i] : Math.max(wmax, W[i]);
-          if (PP && PP[i] != null) ppmax = ppmax == null ? PP[i] : Math.max(ppmax, PP[i]);
-        });
-        per.push({ m: m, max: Math.max.apply(null, vals), min: Math.min.apply(null, vals), sum: hasP ? sum : null, gust: gmax, wind: wmax, ppmax: ppmax });
-        fam[m.meta.family] = (fam[m.meta.family] || 0) + 1;
-      });
-      if (!per.length) return;
-      per.forEach(function (p) { p.w = weightOf(p.m.meta, lead, fam[p.m.meta.family]); p.id = p.m.meta.id; });
-      function pick(key, floor, tf) {
-        return robust(per.filter(function (p) { return p[key] != null; }).map(function (p) { return { id: p.id, v: p[key], w: p.w }; }), floor, tf);
-      }
-      var rMax = pick("max", 0.8), rMin = pick("min", 0.8), rSum = pick("sum", FLOOR.precipitation, Math.log1p), rGust = pick("gust", 6), rWind = pick("wind", 4);
-      var wetW = 0, allW = 0, ppS = 0, ppW = 0;
-      per.forEach(function (p) {
-        if (p.sum != null) { allW += p.w; if (p.sum >= WET_DAY) wetW += p.w; }
-        if (p.ppmax != null) { ppS += p.w * p.ppmax; ppW += p.w; }
-      });
-      var frac = allW ? wetW / allW * 100 : null, ens = ppW ? ppS / ppW : null;
-      var pop = frac != null && ens != null ? 0.5 * frac + 0.5 * ens : frac != null ? frac : ens;
+      var st = spanStats(members, idxs, ahead, lead);
+      if (!st) return;
+      var rSum = st.rSum, pop = st.pop;
 
       // the day's picture comes from the combined daytime hours (07:00 to 19:00)
       var dayHours = ahead.map(function (i) { return hourByIndex[i]; }).filter(function (H) { return H && H.local.hour >= 7 && H.local.hour <= 19; });
@@ -398,7 +566,7 @@
           if (g.thunder) code = 95;
           else if ((g.snow || 0) >= wetCodes.length / 2) code = [71, 73, 75][level];
           else if ((g.showers || 0) >= (g.rain || 0) + (g.drizzle || 0)) code = [80, 81, 82][level];
-          else if ((g.drizzle || 0) > (g.rain || 0)) code = 53;
+          else if ((g.drizzle || 0) > (g.rain || 0) && !tooWet(amount, ahead.filter(function (i) { var k = hourByIndex[i] ? group(hourByIndex[i].code) : "dry"; return k !== "dry" && k !== "fog"; }).length)) code = 53;
           else code = [61, 63, 65][level];
         } else if (pop != null && pop >= 50) { // rain likely but spread thinly over the hours
           var amt = rSum ? rSum.mean : 0;
@@ -413,20 +581,178 @@
         return H && H.t > now - 3600 && ((H.local.date === date && H.local.hour >= 19) || (H.local.date !== date && H.local.hour < 7));
       });
       var nightCode = picture(nightHours);
-      var tSd = ((rMax ? rMax.sd : 0) + (rMin ? rMin.sd : 0)) / 2;
-      var cT = scoreSpread(tSd, 1.5), cR = pop == null ? 60 : scoreRain(pop), cW = rWind ? scoreSpread(rWind.sd, 6) : 60;
-      var conf = 0.45 * cT + 0.4 * cR + 0.15 * cW;
-      if (per.length < 3) conf *= 0.7;
-      var values = {};
-      per.forEach(function (p) {
-        values[p.id] = { max: p.max, min: p.min, sum: p.sum, outMax: !!(rMax && rMax.dropped[p.id]), outMin: !!(rMin && rMin.dropped[p.id]), outSum: !!(rSum && rSum.dropped[p.id]) };
-      });
-      days.push({ date: date, partial: ahead.length < idxs.length, max: rMax.mean, min: rMin.mean, maxSd: rMax.sd, minSd: rMin.sd, maxRange: [rMax.min, rMax.max], minRange: [rMin.min, rMin.max],
-        precip: rSum ? rSum.mean : null, pop: pop, gust: rGust ? rGust.mean : null, wind: rWind ? rWind.mean : null, code: code, nightCode: nightCode,
-        n: per.length, kept: Math.min(rMax.kept, rMin.kept), conf: Math.round(conf), confLabel: label(conf),
-        confParts: { temp: Math.round(cT), rain: Math.round(cR), wind: Math.round(cW) }, values: values });
+      // 1.17: the day (07:00 to 19:00) and the night after it (19:00 to 07:00) on their own
+      var next = byDate[dates[di + 1]] || [];
+      function hourOf(i) { return local(grid.times[i]).hour; }
+      var dayPart = spanPart(idxs.filter(function (i) { var h = hourOf(i); return h >= 7 && h <= 19; }));
+      var nightPart = spanPart(idxs.filter(function (i) { return hourOf(i) >= 19; }).concat(next.filter(function (i) { return hourOf(i) <= 7; })));
+      function spanPart(span) {
+        if (span.length < 3) return null;
+        // rain is labelled by the end of its hour, so the first hour's rain fell before this part began
+        var wet = span.slice(1), left = wet.filter(function (i) { return grid.times[i] > now; }), use = left.length ? left : wet;
+        var s = spanStats(members, span, use, Math.max(0, (grid.times[span[0]] - now) / 3600 + 6));
+        if (!s) return null;
+        var o = spanResult(s);
+        o.code = spanPicture(s, use.map(function (i) { return hourByIndex[i]; }).filter(Boolean));
+        o.from = grid.times[span[0]]; o.to = grid.times[span[span.length - 1]];
+        o.partial = left.length > 0 && left.length < wet.length; o.over = !left.length;
+        return o;
+      }
+      var out = spanResult(st);
+      out.date = date; out.partial = ahead.length < idxs.length; out.code = code; out.nightCode = nightCode;
+      out.day = dayPart; out.night = nightPart;
+      days.push(out);
     });
     return days;
+  }
+
+  /** What every source says about one run of hours: highs and lows over span, rain and wind over ahead. */
+  function spanStats(members, span, ahead, lead) {
+    var per = [];
+    members.forEach(function (m) {
+      var T = m.d.temperature_2m; if (!T) return;
+      var vals = span.map(function (i) { return T[i]; }).filter(function (x) { return x != null; });
+      if (vals.length < Math.min(20, span.length - 2)) return; // the source must cover nearly all of it
+      var P = m.d.precipitation, G = m.d.wind_gusts_10m, W = m.d.wind_speed_10m, PP = m.d.precipitation_probability;
+      var sum = 0, hasP = false, gmax = null, wmax = null, ppmax = null;
+      ahead.forEach(function (i) {
+        if (P && P[i] != null) { sum += P[i]; hasP = true; }
+        if (G && G[i] != null) gmax = gmax == null ? G[i] : Math.max(gmax, G[i]);
+        if (W && W[i] != null) wmax = wmax == null ? W[i] : Math.max(wmax, W[i]);
+        if (PP && PP[i] != null) ppmax = ppmax == null ? PP[i] : Math.max(ppmax, PP[i]);
+      });
+      per.push({ m: m, max: Math.max.apply(null, vals), min: Math.min.apply(null, vals), sum: hasP ? sum : null, gust: gmax, wind: wmax, ppmax: ppmax,
+        says: sourceSays(m, ahead, hasP ? sum : null, gmax, wmax) });
+    });
+    if (!per.length) return null;
+    var weigh = tally(per.map(function (p) { return p.m; }));
+    per.forEach(function (p) { p.w = weigh(p.m, lead); p.id = p.m.meta.id; });
+    function pick(key, floor, tf) {
+      return robust(per.filter(function (p) { return p[key] != null; }).map(function (p) { return { id: p.id, v: p[key], w: p.w }; }), floor, tf);
+    }
+    var wetW = 0, allW = 0, ppS = 0, ppW = 0;
+    per.forEach(function (p) {
+      if (p.sum != null) { allW += p.w; if (p.sum >= WET_DAY) wetW += p.w; }
+      if (p.ppmax != null) { ppS += p.w * p.ppmax; ppW += p.w; }
+    });
+    var frac = allW ? wetW / allW * 100 : null, ens = ppW ? ppS / ppW : null;
+    return { per: per, rMax: pick("max", 0.8), rMin: pick("min", 0.8), rSum: pick("sum", FLOOR.precipitation, Math.log1p), rGust: pick("gust", 6), rWind: pick("wind", 4),
+      pop: frac != null && ens != null ? 0.5 * frac + 0.5 * ens : frac != null ? frac : ens };
+  }
+
+  // ---------- what each source expects (1.18) ----------
+  var GUSTY = 56, WINDY = 39; // km/h: gusts of 35 mph, or a steady wind of force 6 where a source gives no gusts
+  var KINDS = ["thunder", "snow", "rain", "fog", "cloud", "part", "clear", "dry"]; // worst first; dry = no rain expected, and the source gives no cloud
+
+  /**
+   * One source's own weather for a run of hours: { kind, code, windy, sky, mm }. Rain or snow when its own total is at least
+   * WET_DAY, otherwise fog or the sky from its own cloud. Sources that give no rain figure (the ensemble means) are
+   * marked sky: true; they only describe the cloud, so they are never counted as a vote for a dry day.
+   */
+  function sourceSays(m, idxs, mm, gust, wind) {
+    var C = m.d.weather_code || [], N = m.d.cloud_cover || [], P = m.d.precipitation || [], T = m.d.temperature_2m || [];
+    var windy = gust != null ? gust >= GUSTY : wind != null ? wind >= WINDY : null;
+    var o = { kind: null, code: null, windy: windy, sky: mm == null, mm: mm };
+    if (mm != null && mm >= WET_DAY) {
+      var all = 0, snow = 0, thunder = 0, codes = [], cold = 0, wetHours = 0;
+      idxs.forEach(function (i) {
+        var g = group(C[i]);
+        if (g === "thunder") thunder++;
+        if (P[i] == null || P[i] < WET / 2) return;
+        wetHours++; all += P[i];
+        if (g && g !== "dry" && g !== "fog") codes.push(C[i]);
+        if (g === "snow") snow += P[i];
+        if (T[i] != null && T[i] <= 0.5) cold += P[i];
+      });
+      if (!codes.length && cold >= all / 2 && all > 0) { o.kind = "snow"; o.code = 73; o.unsure = true; return o; } // no weather type given and freezing
+      if (thunder) { o.kind = "thunder"; o.code = 95; return o; }
+      if (all > 0 && snow >= all / 2) { o.kind = "snow"; o.code = [71, 73, 75][mm < 2 ? 0 : mm < 10 ? 1 : 2]; return o; }
+      o.kind = "rain"; o.some = all > 0 && snow >= all / 5; // some of it falls as snow
+      o.code = wetPicture(codes.filter(function (c) { return group(c) !== "snow"; }), mm);
+      return o;
+    }
+    var fog = 0, sky = 0, n = 0, nc = 0;
+    idxs.forEach(function (i) {
+      if (C[i] != null) { nc++; if (group(C[i]) === "fog") fog++; }
+      var c = N[i] != null ? N[i] : C[i] != null && C[i] <= 3 ? [0, 30, 60, 100][C[i]] : null;
+      if (c != null) { sky += c; n++; }
+    });
+    if (nc && fog >= nc / 2) { o.kind = "fog"; o.code = 45; return o; }
+    if (!n) { if (mm != null) o.kind = "dry"; return o; }
+    sky /= n;
+    o.code = sky < 20 ? 0 : sky < 45 ? 1 : sky < 75 ? 2 : 3;
+    o.kind = o.code === 3 ? "cloud" : o.code === 2 ? "part" : "clear";
+    return o;
+  }
+
+  /**
+   * How the sources split: { n, kinds: [{kind, n, code}] most votes first, windy, windN, lead, agree }. Every source that gives
+   * a rain figure has one vote here, left out as an outlier or not, because the disagreement is what this shows.
+   * agree is true when at least two thirds of them expect the same thing.
+   */
+  function split(per) {
+    var by = {}, n = 0, windy = 0, windN = 0;
+    per.forEach(function (p) {
+      var o = p.says;
+      if (o.sky || !o.kind) return;
+      n++;
+      if (o.windy != null) { windN++; if (o.windy) windy++; }
+      var k = by[o.kind] || (by[o.kind] = { kind: o.kind, n: 0, codes: {} });
+      k.n++; k.codes[o.code] = (k.codes[o.code] || 0) + 1;
+    });
+    var kinds = Object.keys(by).map(function (k) {
+      var c = by[k].codes, best = Object.keys(c).sort(function (a, b) { return c[b] - c[a] || b - a; })[0];
+      return { kind: k, n: by[k].n, code: k === "dry" ? null : +best };
+    }).sort(function (a, b) { return b.n - a.n || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind); });
+    return { n: n, kinds: kinds, windy: windy, windN: windN, agree: kinds.length > 0 && kinds[0].n * 3 >= n * 2 };
+  }
+
+  /** The combined figures, the confidence and each source's own figures for one run of hours. */
+  function spanResult(s) {
+    var rMax = s.rMax, rMin = s.rMin, rSum = s.rSum, rGust = s.rGust, rWind = s.rWind, pop = s.pop;
+    var tSd = ((rMax ? rMax.sd : 0) + (rMin ? rMin.sd : 0)) / 2;
+    var cT = scoreSpread(tSd, 1.5), cR = pop == null ? 60 : scoreRain(pop), cW = rWind ? scoreSpread(rWind.sd, 6) : 60;
+    var conf = 0.45 * cT + 0.4 * cR + 0.15 * cW;
+    if (s.per.length < 3) conf *= 0.7;
+    var values = {};
+    s.per.forEach(function (p) {
+      values[p.id] = { max: p.max, min: p.min, sum: p.sum, outMax: !!(rMax && rMax.dropped[p.id]), outMin: !!(rMin && rMin.dropped[p.id]), outSum: !!(rSum && rSum.dropped[p.id]), says: p.says };
+    });
+    return { max: rMax.mean, min: rMin.mean, maxSd: rMax.sd, minSd: rMin.sd, maxRange: [rMax.min, rMax.max], minRange: [rMin.min, rMin.max],
+      precip: rSum ? rSum.mean : null, pop: pop, gust: rGust ? rGust.mean : null, wind: rWind ? rWind.mean : null,
+      n: s.per.length, kept: Math.min(rMax.kept, rMin.kept), conf: Math.round(conf), confLabel: label(conf),
+      confParts: { temp: Math.round(cT), rain: Math.round(cR), wind: Math.round(cW) }, values: values, split: split(s.per) };
+  }
+
+  /** The picture for the day or the night on its own, so that it agrees with the rain chance shown beside it. */
+  function spanPicture(s, hours) {
+    if (!hours.length) return null;
+    var pop = s.pop, wetCodes = hours.map(function (H) { return H.code; }).filter(function (c) { var g = group(c); return g !== "dry" && g !== "fog"; });
+    if (pop != null && pop >= 50) return wetPicture(wetCodes, s.rSum ? s.rSum.mean : 0);
+    var fog = hours.filter(function (H) { return group(H.code) === "fog"; }).length;
+    if (fog >= hours.length / 2) return 45;
+    if (pop != null && pop >= 35 && wetCodes.length) return 80;
+    var cloud = 0, n = 0;
+    hours.forEach(function (H) { if (H.cloud != null) { cloud += H.cloud; n++; } });
+    if (!n) return null;
+    cloud /= n;
+    return cloud < 20 ? 0 : cloud < 45 ? 1 : cloud < 75 ? 2 : 3;
+  }
+
+  /** Too much to call drizzle, whatever the hours are called: over 0.5 mm an hour, or 10 mm in all. */
+  function tooWet(amount, hours) { return amount >= 10 || amount / hours > 0.5; }
+
+  /** The kind and strength of rain or snow from the wet hours' codes and the total amount. */
+  function wetPicture(codes, amount) {
+    var level = amount < 2 ? 0 : amount < 10 ? 1 : 2;
+    if (!codes.length) return [61, 63, 65][level]; // rain likely but spread thinly over the hours
+    var g = {}; codes.forEach(function (c) { g[group(c)] = (g[group(c)] || 0) + 1; });
+    if (g.thunder) return 95;
+    if ((g.snow || 0) >= codes.length / 2) return [71, 73, 75][level];
+    if ((g.freezing || 0) >= codes.length / 2) return 66;
+    if ((g.showers || 0) >= (g.rain || 0) + (g.drizzle || 0)) return [80, 81, 82][level];
+    if ((g.drizzle || 0) > (g.rain || 0) && !tooWet(amount, codes.length)) return 53;
+    return [61, 63, 65][level];
   }
 
   /** One picture for a run of combined hours (used for the night): rain if at least two hours are likely wet. */
@@ -441,7 +767,7 @@
       if ((g.snow || 0) >= wet.length / 2) return [71, 73, 75][level];
       if ((g.freezing || 0) >= wet.length / 2) return 66;
       if ((g.showers || 0) >= (g.rain || 0) + (g.drizzle || 0)) return [80, 81, 82][level];
-      if ((g.drizzle || 0) > (g.rain || 0)) return 53;
+      if ((g.drizzle || 0) > (g.rain || 0) && !tooWet(amount, wet.length)) return 53;
       return [61, 63, 65][level];
     }
     var fog = hours.filter(function (H) { return group(H.code) === "fog"; }).length;
@@ -538,6 +864,7 @@
 
   var api = { robust: robust, wmedian: wmedian, circularMean: circularMean, group: group, consensusCode: consensusCode,
     fromOpenMeteo: fromOpenMeteo, fromEnsemble: fromEnsemble, fromMetNo: fromMetNo, fromMetOffice: fromMetOffice, metnoCode: metnoCode,
+    fromBlended: fromBlended, bpfCompact: bpfCompact, chanceOver: chanceOver, fromMosmix: fromMosmix, mosmixTrim: mosmixTrim, sourceSays: sourceSays, split: split,
     consensus: consensus, label: label, dayFormatter: dayFormatter, picture: picture,
     nowcast: nowcast, intensity: intensity, uvBlend: uvBlend, uvLevel: uvLevel, burnMinutes: burnMinutes };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SJEngine = api;

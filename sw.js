@@ -1,7 +1,7 @@
 /* Sky Jury web version: keeps the app's own files so it opens without a connection.
  * Forecasts are not cached here; the app keeps the last one itself. Raise VERSION with every change. */
-var VERSION = "skyjury-1.15.0";
-var FILES = ["./", "index.html", "css/style.css", "js/models.js", "js/engine.js", "js/icons.js", "js/chart.js", "js/animals.js", "js/sky.js", "js/update.js", "js/app.js", "version.json",
+var VERSION = "skyjury-1.18.0";
+var FILES = ["./", "index.html", "css/style.css", "js/models.js", "js/engine.js", "js/icons.js", "js/chart.js", "js/animals.js", "js/sky.js", "js/update.js", "js/stations.js", "js/share.js", "js/app.js", "version.json",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

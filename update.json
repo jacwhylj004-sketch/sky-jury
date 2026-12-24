@@ -1,13 +1,13 @@
 {
-    "build":  15,
-    "name":  "1.15.0",
+    "build":  18,
+    "name":  "1.18.0",
     "shell":  2,
-    "notes":  "The landscapes are finished: real plants and stones, dry-stone walls, leafier trees, better reeds, a new dune, and lights at night on the lighthouses, church, windmill and wind turbines. On the phone it also sends the forecast to the Garmin watch (needs the 1.14.0 app or newer); the tablet has no watch part.",
+    "notes":  "Tap a day to see how many sources expect rain, snow, cloud, sun or wind, and what each one says. 14 more forecast sources too. Sharing one Met Office call between your phone and tablet, and the German station forecast, need the 1.18.0 app from Google Drive.",
     "files":  [
                   {
                       "path":  "index.html",
-                      "sha256":  "bef7e9e82da96497d44e2d0f33605a7a4ca19b7e074e29d288e6ca120bb033a1",
-                      "size":  3857
+                      "sha256":  "786b87f8235f507b8d8800e0939c607e8d2f804a9b1275f60454c646217dac2c",
+                      "size":  3955
                   },
                   {
                       "path":  "manifest.webmanifest",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "2958caeb08d4776ae03f5b504c213e2add4a8fcea407184617a085fcefb21357",
-                      "size":  1396
+                      "sha256":  "dfe4eb9d9e833cbe5b93c8098aeebc3cf3c87bc50967aaff637f649ddfeef9a4",
+                      "size":  1429
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "8714b3578c2051c0b796bead17525e4338b1b7ee97b2a7d948cbf606a73f806a",
-                      "size":  392
+                      "sha256":  "582f0e3304b029e8ff9fbd5d9b536a23334e6615ef8a9cdbe8175b01700d3dfb",
+                      "size":  336
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "b956d76027279bc9286b13d0a1429a03b62fa25a5b74307c236196236247fb75",
-                      "size":  28003
+                      "sha256":  "af5593030e3bf4e6dc4d5948bde724a84a0d5e689c0c45c97c6cea9f13301268",
+                      "size":  30733
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "df86df26fada69fc7756a22a3750593c96b7cbc1bb958b2df138d7df40ce3087",
-                      "size":  116032
+                      "sha256":  "4246e18afd195a8187eeaa444289e29f3120203af3cb2ce9db2cfe9fe70ea8bb",
+                      "size":  131293
                   },
                   {
                       "path":  "js/chart.js",
@@ -61,23 +61,33 @@
                   },
                   {
                       "path":  "js/engine.js",
-                      "sha256":  "63f136f9beeea7a48b616a3dc70cf074ce4cc2f49ab190b5988b5f77d63a2dfc",
-                      "size":  30091
+                      "sha256":  "5bc19d42b479c7b7c4647cb68973d125a564799e4b26c3e44407cd08a89c358f",
+                      "size":  49739
                   },
                   {
                       "path":  "js/icons.js",
-                      "sha256":  "f2139e476808a69e64106441fecf2354d894e451f1b3032339826ea4815cd83e",
-                      "size":  6811
+                      "sha256":  "17be3421fb0d8efb1719b5696a0b20076e92261a8da48e423f2fdc55697bcdc6",
+                      "size":  7067
                   },
                   {
                       "path":  "js/models.js",
-                      "sha256":  "7d688d7f1e34734ceb6ede5fc7f97377004a7e5af84cc992afc0a7d0a6020747",
-                      "size":  9713
+                      "sha256":  "4b73b30210d5e887346641a4266ffb784027ab2a1264b259cffa6ad97e561c05",
+                      "size":  14808
+                  },
+                  {
+                      "path":  "js/share.js",
+                      "sha256":  "726de7d15eb09727fb164d9c2d72fa5107e42dee28494fc15105edd977e8161a",
+                      "size":  15331
                   },
                   {
                       "path":  "js/sky.js",
                       "sha256":  "e14590064baeb101ff385aced3040dd873fcba4c1816d7e3078190de8612d02d",
                       "size":  331195
+                  },
+                  {
+                      "path":  "js/stations.js",
+                      "sha256":  "08db5cfa66fecccdaaa93be8aeba684fc6488cd5658f553ad57fb4776d042453",
+                      "size":  117604
                   },
                   {
                       "path":  "js/update.js",

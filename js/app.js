@@ -7,7 +7,7 @@
 
   // ---------- settings ----------
   // saved: other places [{name, area, lat, lon}]; useGps: the first page is where you are; page: the page showing.
-  var DEFAULTS = { temp: "C", wind: "mph", rain: "mm", press: "mb", dist: "mi", useGps: true, place: null, saved: [], page: 0, skin: 2, moKey: "" };
+  var DEFAULTS = { temp: "C", wind: "mph", rain: "mm", press: "mb", dist: "mi", useGps: true, place: null, saved: [], page: 0, skin: 2, moKey: "", bpfKey: "", shareToken: "" };
   var S = load("sj.settings", DEFAULTS);
   Object.keys(DEFAULTS).forEach(function (k) { if (S[k] === undefined) S[k] = DEFAULTS[k]; });
   if (S.place && !S.useGps && !S.saved.some(function (p) { return near(p, S.place, 1); })) S.saved.unshift(S.place); // from 1.1
@@ -117,16 +117,26 @@
   function r3(x) { return Math.round(x * 1e3) / 1e3; }
   function ll(lat, lon) { return "latitude=" + r3(lat) + "&longitude=" + r3(lon); }
 
+  // 1.18: regional models are only asked where they have a forecast (models.js box)
+  function here(list, lat, lon) { return list.filter(function (m) { return M.covers(m, lat, lon); }); }
   function openMeteo(lat, lon) {
-    var ids = M.MODELS.map(function (m) { return m.id; }).join(",");
-    return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) +
-      "&hourly=" + M.VARS.join(",") + "&models=" + ids + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh");
+    function ask(list) {
+      return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) +
+        "&hourly=" + M.VARS.join(",") + "&models=" + list.map(function (m) { return m.id; }).join(",") + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh");
+    }
+    // Open-Meteo refuses the whole request if it no longer knows one of the names, so then ask the worldwide models alone
+    return ask(here(M.MODELS, lat, lon)).catch(function (e) { if (e.message !== "HTTP 400") throw e; return ask(M.MODELS.filter(function (m) { return !m.regional; })); });
   }
-  // 1.9: ensemble means (Google WeatherNext 3, ECMWF, ECMWF AIFS, MOGREPS-UK, DWD ICON) in one extra request.
+  // 1.9: ensemble means (Google WeatherNext, ECMWF, the Met Office, DWD and more). 1.18: in four requests, side by side; if
+  // one of them fails the others still count.
   function ensemble(lat, lon) {
-    var ids = M.ENSEMBLE.map(function (m) { return m.id; }).join(",");
-    return getJSON("https://ensemble-api.open-meteo.com/v1/ensemble?" + ll(lat, lon) +
-      "&hourly=" + M.ENS_VARS.join(",") + "&models=" + ids + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh");
+    var groups = {};
+    here(M.ENSEMBLE, lat, lon).forEach(function (m) { (groups[m.group] = groups[m.group] || []).push(m.id); });
+    return Promise.all(Object.keys(groups).map(function (g) {
+      return getJSON("https://ensemble-api.open-meteo.com/v1/ensemble?" + ll(lat, lon) +
+        "&hourly=" + M.ENS_VARS.join(",") + "&models=" + groups[g].join(",") + "&forecast_days=16&timezone=auto&timeformat=unixtime&wind_speed_unit=kmh")
+        .then(function (j) { if (groups[g].length === 1) j.only = groups[g][0]; return j; }).catch(function () { return null; });
+    })).then(function (a) { a = a.filter(Boolean); return a.length ? a : null; });
   }
   // Sunrise, sunset, UV, and yesterday's figures (Open-Meteo's own best blend; one small request). Yesterday's humidity
   // and pressure (1.8) give the Right now tiles "Similar to yesterday" and the pressure trend just after midnight.
@@ -141,9 +151,12 @@
   }
   // The next two hours in 15-minute steps from the high-detail models (see models.js NOWCAST).
   function minutely(lat, lon) {
-    var ids = M.NOWCAST.map(function (m) { return m.id; }).concat("best_match").join(",");
-    return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) + "&minutely_15=precipitation,snowfall&models=" + ids +
-      "&forecast_minutely_15=10&past_minutely_15=1&timezone=auto&timeformat=unixtime");
+    function ask(ids) {
+      return getJSON("https://api.open-meteo.com/v1/forecast?" + ll(lat, lon) + "&minutely_15=precipitation,snowfall&models=" + ids.concat("best_match").join(",") +
+        "&forecast_minutely_15=10&past_minutely_15=1&timezone=auto&timeformat=unixtime");
+    }
+    var ids = here(M.NOWCAST, lat, lon).map(function (m) { return m.id; });
+    return ask(ids).catch(function (e) { if (e.message !== "HTTP 400") throw e; return ask([]); });
   }
 
   // MET Norway: needs an identifying User-Agent and asks apps to respect Expires and If-Modified-Since.
@@ -170,31 +183,70 @@
     save("sj.metno2", all);
   }
 
-  // Met Office DataHub site-specific: the free plan has a small daily allowance, so at most one call
-  // per 45 minutes for each place, and never more than 50 in a day in all.
-  function metOffice(lat, lon) {
-    if (!S.moKey) return Promise.resolve(null);
-    var key = r3(lat) + "," + r3(lon), c = load("sj.mo2", { places: {} }), today = new Date().toISOString().slice(0, 10);
-    if (c.day !== today) { c.day = today; c.count = 0; }
-    var p = c.places[key] || {};
-    if (p.data && Date.now() - p.at < 45 * 60000) return Promise.resolve(p.data);
-    if (c.count >= 50) return Promise.resolve(p.data || null);
-    var url = "https://data.hub.api.metoffice.gov.uk/sitespecific/v0/point/hourly?" + ll(lat, lon) + "&includeLocationName=true&excludeParameterMetadata=true";
-    var h = { apikey: S.moKey, Accept: "application/json" };
-    c.count = (c.count || 0) + 1; saveMo(c);
-    var req = Native && Native.fetch ? nativeGet(url, h).then(function (r) {
-      if (r.status !== 200) throw new Error("Met Office " + r.status);
-      return JSON.parse(r.body);
-    }) : getJSON(url, h);
-    return req.then(function (data) {
-      c = load("sj.mo2", c); c.places[key] = { at: Date.now(), data: data }; c.error = null; c.lastAt = Date.now(); saveMo(c);
-      return data;
-    }).catch(function (e) { c = load("sj.mo2", c); c.error = friendly(e); saveMo(c); return p.data || null; });
+  /*
+   * The two Met Office services. Each free key has a small daily allowance, so an answer is kept (45 minutes for the site
+   * forecast, 2 hours for the blended one), each device stops well below the allowance, and with sharing on
+   * the phone and tablet use one call between them (share.js).
+   */
+  function moGet(url, key) {
+    var h = { apikey: key, Accept: "application/json" };
+    if (!(Native && Native.fetch)) return getJSON(url, h);
+    return nativeGet(url, h).then(function (r) {
+      if (r.status === 200) return JSON.parse(r.body);
+      var why = ""; try { var j = JSON.parse(r.body); why = j.message || j.detail || j.description || j.moreInformation || ""; } catch (e) { /* not JSON */ }
+      var e = new Error(r.status === 0 ? "Couldn't reach the Met Office" : r.status === 401 || r.status === 403 ? "The Met Office did not accept this key" : r.status === 429 ? "Today's calls are used up"
+        : "Met Office answered " + r.status + (why ? ": " + String(why).slice(0, 140) : ""));
+      e.status = r.status; throw e;
+    });
   }
-  function saveMo(c) {
-    var keys = Object.keys(c.places).sort(function (a, b) { return c.places[b].at - c.places[a].at; });
-    keys.slice(3).forEach(function (k) { delete c.places[k]; });
-    save("sj.mo2", c);
+  var BPF = "https://data.hub.api.metoffice.gov.uk/mo-blended-prob-forecast-feature-svc/2.0.0/collections/uk-spot-percentiles/instances/blended/position";
+  var BPF_ASK = ["airTemperature1p5m", "feelsLikeTemperature1p5m", "relativeHumidity1p5m", "airPressureAtSeaLevel", "windSpeed10m", "windSpeedOfGust10mMaximumPt01h", "windSpeedOfGust10mMaximumPt03h",
+    "windFromDirection10mMean", "visibilityInAir1p5m", "cloudAreaFraction", "lweThicknessOfPrecipitationAmountSumPt01h", "lweThicknessOfPrecipitationAmountSumPt03h", "weatherCodePt01h", "weatherCodePt03h"];
+  var KEYED = {
+    spot: { store: "sj.mo3", minutes: 45, cap: 50, key: function () { return S.moKey; }, call: function (lat, lon) {
+      return moGet("https://data.hub.api.metoffice.gov.uk/sitespecific/v0/point/hourly?" + ll(lat, lon) + "&includeLocationName=true&excludeParameterMetadata=true", S.moKey);
+    } },
+    blend: { store: "sj.bpf1", minutes: 120, cap: 26, key: function () { return S.bpfKey; }, call: function (lat, lon, c) {
+      var self = KEYED.blend, url = BPF + "?coords=" + encodeURIComponent("POINT(" + lon.toFixed(2) + " " + lat.toFixed(2) + ")");
+      self.plainNext = null;
+      // plain: everything, unfiltered. Used after the Met Office has refused the list of names (they renamed them all once, in 2026).
+      if (!c.plain) url += "&parameter-name=" + BPF_ASK.join(",") + "&percentiles=" + [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95].join(",");
+      return moGet(url, S.bpfKey).then(function (j) {
+        var o = E.bpfCompact(j);
+        if (!o.s.temp) throw new Error("The Met Office's answer had no temperatures in it");
+        if (o.site && SJShare.km(o.site, { lat: lat, lon: lon }) > 25) o = { far: true, s: {} }; // nearest site too far away to use
+        return o;
+      }, function (e) { if (e.status === 400) self.plainNext = !c.plain; throw e; });
+    } }
+  };
+  var Share = window.SJShare.create({ load: load, save: save, token: function () { return canShare() ? S.shareToken : ""; } }, KEYED);
+  function has(what) { try { return !!(Native && Native.features && Native.features().indexOf(what) >= 0); } catch (e) { return false; } }
+  function canShare() { return !Native || has("github"); } // the pages can reach GitHub only from the 1.18 app
+  function metOffice(lat, lon) { return Share.get("spot", lat, lon); }
+  function blended(lat, lon) { return M.covers(M.byId.metoffice_blended, lat, lon) ? Share.get("blend", lat, lon) : Promise.resolve(null); }
+  try { localStorage.removeItem("sj.mo2"); } catch (e) { /* the 1.17 copy */ }
+
+  // DWD MOSMIX: the nearest weather station within 30 km and 120 m of height, kept for 3 hours (DWD makes a new one every 6).
+  function mosmix(lat, lon, elev) {
+    if (!has("kmz")) return Promise.resolve(null);
+    var c = load("sj.mos1", {}), list = window.SJStations.near(lat, lon, elev, 30, 120).filter(function (s) { return !(c[s.id] && c[s.id].gone && Date.now() - c[s.id].at < 7 * 864e5); });
+    function keep(id, o) {
+      c[id] = o;
+      Object.keys(c).sort(function (a, b) { return c[b].at - c[a].at; }).slice(4).forEach(function (k) { if (!c[k].gone) delete c[k]; });
+      save("sj.mos1", c);
+    }
+    function ask(i) {
+      var s = list[i]; if (!s || i > 2) return null;
+      var k = c[s.id];
+      if (k && k.xml && Date.now() - k.at < 3 * 3600000) return { station: s, xml: k.xml };
+      return nativeGet("https://opendata.dwd.de/weather/local_forecasts/mos/MOSMIX_L/single_stations/" + s.id + "/kml/MOSMIX_L_LATEST_" + s.id + ".kmz", { "User-Agent": METNO_UA }).then(function (r) {
+        var xml = r.status === 200 ? E.mosmixTrim(r.body) : null;
+        if (xml) { keep(s.id, { at: Date.now(), xml: xml }); return { station: s, xml: xml }; }
+        if (r.status === 404) { keep(s.id, { at: Date.now(), gone: true }); return ask(i + 1); }
+        return k && k.xml && Date.now() - k.at < 12 * 3600000 ? { station: s, xml: k.xml } : null;
+      });
+    }
+    return Promise.resolve(ask(0)).catch(function () { return null; });
   }
 
   function placeName(lat, lon) {
@@ -260,13 +312,15 @@
   function build(raw) {
     var om = E.fromOpenMeteo(raw.om);
     var members = om.members.slice();
-    if (raw.ens && !raw.ens.error) members = members.concat(E.fromEnsemble(raw.ens, om.grid));
+    if (raw.ens) members = members.concat(E.fromEnsemble(raw.ens, om.grid));
     if (raw.metno) members.push(E.fromMetNo(raw.metno, om.grid));
     var placeMo = null;
     if (raw.mo) { var mo = E.fromMetOffice(raw.mo, om.grid); members.push(mo); placeMo = mo.place; }
+    if (raw.bpf && !raw.bpf.far) members.push(E.fromBlended(raw.bpf, om.grid));
+    if (raw.mos) members.push(E.fromMosmix(raw.mos.xml, om.grid, raw.mos.station));
     tz = om.grid.tz;
     var res = E.consensus(om.grid, members);
-    res.moPlace = placeMo;
+    res.moPlace = placeMo; res.station = raw.mos ? raw.mos.station : null;
     res.astro = raw.astro && raw.astro.daily ? raw.astro.daily : null;
     res.astroH = raw.astro && raw.astro.hourly ? raw.astro.hourly : null;
     res.uv = E.uvBlend(raw.astro, raw.cams);
@@ -275,11 +329,13 @@
   }
 
   function fetchAll(where) {
-    return Promise.all([openMeteo(where.lat, where.lon), astro(where.lat, where.lon).catch(function () { return null; }), metno(where.lat, where.lon), metOffice(where.lat, where.lon),
+    var om = openMeteo(where.lat, where.lon);
+    return Promise.all([om, astro(where.lat, where.lon).catch(function () { return null; }), metno(where.lat, where.lon), metOffice(where.lat, where.lon),
       minutely(where.lat, where.lon).catch(function () { return null; }), cams(where.lat, where.lon).catch(function () { return null; }),
-      ensemble(where.lat, where.lon).catch(function () { return null; })]).then(function (r) {
+      ensemble(where.lat, where.lon).catch(function () { return null; }), blended(where.lat, where.lon),
+      om.then(function (j) { return mosmix(where.lat, where.lon, j && j.elevation); }, function () { return null; })]).then(function (r) {
       if (r[0] && r[0].error) throw new Error(r[0].reason || "Open-Meteo refused the request");
-      return { at: Date.now(), m15At: Date.now(), where: where, raw: { om: r[0], astro: r[1], metno: r[2], mo: r[3], m15: r[4], cams: r[5], ens: r[6] } };
+      return { at: Date.now(), m15At: Date.now(), where: where, raw: { om: r[0], astro: r[1], metno: r[2], mo: r[3], m15: r[4], cams: r[5], ens: r[6], bpf: r[7], mos: r[8] } };
     });
   }
 
@@ -1031,7 +1087,6 @@
   function juryHtml(R, H) {
     var now = Date.now() / 1000, members = {};
     R.members.forEach(function (m) { members[m.meta.id] = m; });
-    var mo = load("sj.mo2", { places: {} });
     var rows = M.all.map(function (meta) {
       var m = members[meta.id], status, cls, val = "", until = "";
       if (m && m.ok) {
@@ -1043,9 +1098,11 @@
         var T = m.d.temperature_2m, last = null;
         for (var i = T.length - 1; i >= 0; i--) if (T[i] != null) { last = R.grid.times[i]; break; }
         if (last && last > now) until = "to " + dayShort(last);
-      } else if (meta.needsKey && !S.moKey) { status = "Add a free key in Settings"; cls = "off"; }
+      } else if (meta.needsKey && !S[meta.needsKey]) { status = "Add a free key in Settings"; cls = "off"; }
+      else if (meta.box && state.where && !M.covers(meta, state.where.lat, state.where.lon)) { status = "Doesn't cover this area"; cls = "off"; }
       else if (meta.native && !Native) { status = "Android app only"; cls = "off"; }
-      else if (meta.id === "metoffice_datahub") { status = mo.error ? "Not answering: " + mo.error : "Not answering"; cls = "off"; }
+      else if (meta.needsKey) { var ks = Share.status(meta.id === "metoffice_blended" ? "blend" : "spot"); status = ks.error ? "Not answering: " + ks.error : "Not answering"; cls = "off"; }
+      else if (meta.id === "dwd_mosmix") { status = has("kmz") ? "No weather station near enough" : "Needs the newest app"; cls = "off"; }
       else if (meta.regional) { status = "Doesn't cover this area"; cls = "off"; }
       else { status = "No data at the moment"; cls = "off"; }
       return { meta: meta, status: status, cls: cls, val: val, until: until, order: cls === "off" ? 2 : cls === "out" ? 1 : 0 };
@@ -1062,10 +1119,11 @@
 
   function juryCount(R) { return R.members.filter(function (m) { return m.ok; }).length + " of " + M.all.length + " answered"; }
   function credits() {
-    return 'Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0), from ECMWF, Google DeepMind, the Met Office, DWD, Météo-France, KNMI, DMI, MeteoSwiss, GeoSphere Austria, CHMI, NOAA, Environment Canada, JMA, CMA and others. ' +
+    return 'Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0), from ECMWF, Google DeepMind, the Met Office, DWD, Météo-France, KNMI, DMI, MeteoSwiss, ItaliaMeteo, GeoSphere Austria, CHMI, NOAA, Environment Canada, JMA, CMA and others. ' +
       "UV also from the Copernicus Atmosphere Monitoring Service (CAMS)." +
       (Native ? ' Post-processed forecast from <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway</a> (CC BY 4.0).' : "") +
-      (S.moKey ? " Contains Met Office data." : "") +
+      (Native ? ' Station forecast from <a href="https://opendata.dwd.de/" target="_blank" rel="noopener">Deutscher Wetterdienst</a> (DWD MOSMIX, height adjusted).' : "") +
+      (S.moKey || S.bpfKey ? " Contains Met Office data." : "") +
       ' Place names: <a href="https://www.bigdatacloud.com/" target="_blank" rel="noopener">BigDataCloud</a> and <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>.';
   }
 
@@ -1083,26 +1141,78 @@
   function onBack(fn) { var b = $("sheetBack"); if (b) b.addEventListener("click", fn); }
   function closeSheet() { $("sheet").hidden = true; document.body.classList.remove("noscroll"); }
 
-  function modelTable(rows, cols) {
+  function modelTable(rows, cols) { // a row can carry a picture and a line of words under its name (1.18)
     return '<table class="mtable"><thead><tr><th>Source</th>' + cols.map(function (c) { return "<th>" + c.h + "</th>"; }).join("") + "</tr></thead><tbody>" +
       rows.map(function (r) {
-        return "<tr><td>" + esc(r.name) + "</td>" + cols.map(function (c) {
+        return "<tr>" + (r.pic ? '<td class="says"><div>' + r.pic + "<span>" + esc(r.name) + '<span class="says-w">' + esc(r.words) + "</span></span></div></td>" : "<td>" + esc(r.name) + "</td>") + cols.map(function (c) {
           var v = r[c.k], out = r[c.out];
           return '<td class="' + (out ? "dropped" : "") + '">' + (v == null ? "–" : c.f(v)) + (out ? ' <span class="tag">left out</span>' : "") + "</td>";
         }).join("") + "</tr>";
       }).join("") + "</tbody></table>";
   }
 
+  // 1.17: the day and the night after it side by side; tapping one shows what each source says about it
   function showDay(i, fromAll) {
-    var R = state.result, d = R.days[i];
-    var rows = Object.keys(d.values).map(function (id) { var v = d.values[id]; return { name: M.byId[id].name, max: v.max, min: v.min, sum: v.sum, outMax: v.outMax, outMin: v.outMin, outSum: v.outSum, w: M.byId[id].weight }; })
-      .sort(function (a, b) { return b.w - a.w; });
-    var html = '<div class="sheet-summary">' + I.icon(d.code, true, 56) + "<div><b>" + esc(I.words(d.code, true)) + "</b>" + (d.nightCode != null ? ", then " + esc(I.words(d.nightCode, false).toLowerCase()) + " overnight" : "") + "<br>High " + fT(d.max) + " · Low " + fT(d.min) +
-      "<br>Rain " + fP(d.pop) + (d.precip != null ? ", about " + fR(d.precip) : "") + (d.gust != null ? "<br>Gusts up to " + fW(d.gust) : "") + "</div></div>" +
-      "<p>" + confBadge(d.confLabel, d.conf) + "</p>" +
-      (d.partial ? '<p class="note">Rain, wind and the picture for today cover the rest of the day only.</p>' : "") + '<p class="note">Highs from the models kept run from ' + fT(d.maxRange[0]) + " to " + fT(d.maxRange[1]) + ", lows from " + fT(d.minRange[0]) + " to " + fT(d.minRange[1]) + ". " + d.n + " sources cover this whole day.</p>" +
+    var R = state.result, d = R.days[i], parts = [["day", "Day"], ["night", "Night"]].filter(function (p) { return d[p[0]]; });
+    if (!parts.length) return;
+    var sel = parts[0][0] === "day" && d.day.over && d.night ? "night" : parts[0][0];
+    var html = '<div class="dn" role="tablist" aria-label="Day or night">' + parts.map(function (p) {
+      var o = d[p[0]];
+      return '<button type="button" role="tab" class="dn-card" id="dn-' + p[0] + '" data-part="' + p[0] + '" aria-controls="dnBody">' +
+        '<span class="dn-head"><b>' + p[1] + '</b><span class="dn-time">' + hhmm(o.from) + " to " + hhmm(o.to) + "</span></span>" +
+        dayPicture(o, p[0] === "day") +
+        "<span>High " + fT(o.max) + " · Low " + fT(o.min) + "</span><span>Rain " + fP(o.pop) + (o.precip != null ? ", " + fR(o.precip) : "") + "</span>" +
+        (o.gust != null ? "<span>Gusts up to " + fW(o.gust) + "</span>" : "") + confBadge(o.confLabel, o.conf) + "</button>";
+    }).join("") + '</div><p class="note">Whole day, midnight to midnight: high ' + fT(d.max) + ", low " + fT(d.min) + ", rain " + fP(d.pop) + '.</p><div id="dnBody" role="tabpanel"></div>';
+    function pick(which) {
+      sel = which;
+      parts.forEach(function (p) { var b = $("dn-" + p[0]), on = p[0] === sel; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+      $("dnBody").setAttribute("aria-labelledby", "dn-" + sel);
+      $("dnBody").innerHTML = partDetails(d[sel], sel);
+    }
+    openSheet(dayLong(d.date), (fromAll ? backLink("All days") : "") + html, function () {
+      onBack(showAllDays);
+      parts.forEach(function (p) { $("dn-" + p[0]).addEventListener("click", function () { pick(p[0]); }); });
+      pick(sel);
+    });
+  }
+  /*
+   * 1.18 (Jac: show what each source expects, not one word at the top when they disagree). When at least two thirds of the sources
+   * expect the same weather the card names it; otherwise it shows both pictures and says "Rain or cloudy". Under it, how many
+   * sources expect what. Sources without a rain figure (the ensemble means) are not counted.
+   */
+  var KIND_OF = { thunder: "thunder", snow: "snow", freezing: "rain", showers: "rain", rain: "rain", drizzle: "rain", fog: "fog" };
+  function wx(code, day) { return code === 1 && day ? "Mostly sunny" : I.words(code, day); }
+  function kindWord(k, day) { return { thunder: "Thunder", snow: "Snow", rain: "Rain", fog: "Fog", cloud: "Cloudy", part: "Partly cloudy", clear: day ? "Sunny" : "Clear", dry: "Dry" }[k]; }
+  function sayIcon(code, day, size) { return code == null ? '<span class="says-no" style="width:' + size + 'px">–</span>' : I.icon(code, day, size); } // no picture where a source gives no cloud
+  function dayPicture(o, day) {
+    var sp = o.split, k = sp.kinds, one = '<span class="dn-pic">' + I.icon(o.code, day, 48) + "<b>" + esc(wx(o.code, day)) + "</b></span>";
+    if (!k.length) return one;
+    if (sp.agree) {
+      var own = KIND_OF[E.group(o.code)] || (o.code === 3 ? "cloud" : o.code === 2 ? "part" : "clear");
+      if (own !== k[0].kind && k[0].kind !== "dry") one = '<span class="dn-pic">' + I.icon(k[0].code, day, 48) + "<b>" + esc(wx(k[0].code, day)) + "</b></span>";
+    } else {
+      one = '<span class="dn-pic two">' + k.slice(0, 2).map(function (x) { return x.code == null ? "" : I.icon(x.code, day, 40); }).join("") + "<b>" + kindWord(k[0].kind, day) + " or " + kindWord(k[1].kind, day).toLowerCase() + "</b></span>";
+    }
+    function row(pic, word, n, of) { return '<span class="dn-say">' + pic + "<span>" + word + "</span><b>" + n + '<i> of ' + of + "</i></b></span>"; }
+    return one + '<span class="dn-says">' + k.map(function (x) { return row(sayIcon(x.code, day, 22), x.kind === "part" ? "Part cloudy" : kindWord(x.kind, day), x.n, sp.n); }).join("") +
+      (sp.windy ? row(I.UI.wind, "Windy", sp.windy, sp.windN) : "") + "</span>";
+  }
+  /** One source's weather in words, for the list. */
+  function sayWords(v, day) {
+    var w = v.kind == null ? "No weather given" : v.kind === "dry" ? "Dry, no cloud figure" : v.sky ? { fog: "Fog", cloud: "Cloudy sky", part: "Partly cloudy sky", clear: "Clear sky" }[v.kind] + ", no rain figure"
+      : v.unsure ? "Probably snow" : wx(v.code, day) + (v.some ? ", some snow" : "");
+    return w + (v.windy ? (v.sky ? ". Windy" : ", windy") : "");
+  }
+  function partDetails(o, which) {
+    var order = o.split.kinds.map(function (k) { return k.kind; });
+    var rows = Object.keys(o.values).map(function (id) { var v = o.values[id]; return { name: M.byId[id].name, max: v.max, min: v.min, sum: v.sum, outMax: v.outMax, outMin: v.outMin, outSum: v.outSum, w: M.byId[id].weight,
+      pic: '<span class="says-i' + (v.says.sky ? " sky" : "") + '">' + sayIcon(v.says.code, which === "day", 34) + (v.says.windy ? I.UI.wind : "") + "</span>", words: sayWords(v.says, which === "day"), at: v.says.sky || !v.says.kind ? 99 : order.indexOf(v.says.kind) }; })
+      .sort(function (a, b) { return a.at - b.at || b.w - a.w; }); // the same weather together, most votes first
+    return '<h3 class="dn-title">' + (which === "day" ? "Day" : "Night") + ", every source</h3>" +
+      (o.partial ? '<p class="note">Rain, wind and the picture cover only the hours still to come.</p>' : o.over ? '<p class="note">These hours have already passed.</p>' : "") +
+      '<p class="note">Highs from the models kept run from ' + fT(o.maxRange[0]) + " to " + fT(o.maxRange[1]) + ", lows from " + fT(o.minRange[0]) + " to " + fT(o.minRange[1]) + ". " + o.n + " sources cover this " + which + (o.split.n < o.n ? "; " + (o.n - o.split.n) + " of them give no rain figure, so they are not in the count above" : "") + ".</p>" +
       modelTable(rows, [{ h: "High", k: "max", out: "outMax", f: fT }, { h: "Low", k: "min", out: "outMin", f: fT }, { h: "Rain", k: "sum", out: "outSum", f: fR }]);
-    openSheet(dayLong(d.date), (fromAll ? backLink("All days") : "") + html, function () { onBack(showAllDays); });
   }
 
   function showHour(idx) {
@@ -1123,11 +1233,16 @@
     var m = R && R.members.find(function (x) { return x.meta.id === id; });
     var html = "<p><b>" + esc(meta.org) + "</b><br>Resolution: " + esc(meta.res) + "</p>" +
       "<p>Starting weight " + meta.weight.toFixed(2) + (meta.hiRes ? ", counted 25% more in the first 48 hours (fine-detail model)" : "") + (meta.ai ? ", counted 10% more after 3 days (machine-learning model)" : "") + ". " +
-      "Sources from the same family share their vote, so the family doesn't outvote the rest.</p>";
+      "Sources from the same family share their vote, so the family doesn't outvote the rest.</p>" +
+      (id === "dwd_mosmix" && R && R.station ? "<p>Station: " + esc(R.station.name || R.station.id) + ", " + Math.round(S.dist === "mi" ? R.station.km / 1.609344 : R.station.km) + (S.dist === "mi" ? " miles" : " km") + " away.</p>" : "");
     if (m && m.ok) {
       var days = R.days.filter(function (d) { return d.values[id]; });
       if (days.length) html += modelTable(days.map(function (d) { var v = d.values[id]; return { name: dayName(d.date, R.days.indexOf(d)), max: v.max, min: v.min, sum: v.sum, outMax: v.outMax, outMin: v.outMin, outSum: v.outSum }; }),
         [{ h: "High", k: "max", out: "outMax", f: fT }, { h: "Low", k: "min", out: "outMin", f: fT }, { h: "Rain", k: "sum", out: "outSum", f: fR }]).replace("<th>Source</th>", "<th>Day</th>");
+    } else if (id === "metoffice_blended") {
+      html += "<p>Add a free Met Office blended forecast key in Settings to include the Met Office's final forecast for sites across the UK. It has its own key, separate from the site forecast's.</p>";
+    } else if (id === "dwd_mosmix") {
+      html += "<p>DWD corrects this forecast with what each weather station has measured, so it is used only within 30 km of one, at a similar height" + (has("kmz") ? "" : ", and only in the newest version of the Android app") + ".</p>";
     } else if (id === "metoffice_datahub") {
       html += "<p>Add a free Met Office Weather DataHub key in Settings to include the Met Office's own site forecast. It is post-processed (blended and corrected) and is one of the best sources for the UK.</p>";
     } else if (meta.native && !Native) {
@@ -1199,13 +1314,39 @@
     closeSheet(); state.key = null; refresh(false);
   }
 
+  function moSummary() {
+    var on = [["moKey", "spot"], ["bpfKey", "blend"]].filter(function (k) { return S[k[0]]; });
+    if (!on.length) return "optional";
+    return (on.some(function (k) { return Share.status(k[1]).error; }) ? "last try failed" : "on") + (Share.info().on ? ", shared" : "");
+  }
+  // 1.18: both Met Office keys, and one download between the phone and the tablet
+  function moPanel() {
+    var i = Share.info();
+    function line(name, key) {
+      if (!S[key]) return "";
+      var c = Share.status(name);
+      return '<p class="note">' + (c.full ? "Today's calls are used up. It carries on tomorrow." : c.error ? "Last try failed: " + esc(c.error) + "." : c.at ? "Last forecast " + (c.other ? "came from your other device" : "fetched by this device") + " at " + hhmm(c.at / 1000) + "." : "Not tried yet.") +
+        " Calls today" + (i.on ? ", all devices" : "") + ": " + c.count + " of " + c.cap + ".</p>";
+    }
+    function box(id, value) { return '<input type="password" id="' + id + '" placeholder="Paste the API key" autocomplete="off" value="' + esc(value) + '">'; }
+    return '<p class="note">Both keys are free from datahub.metoffice.gov.uk and stay on this device.</p>' +
+      '<label class="key-l" for="moKey">Site forecast key</label><p class="note">The "Site Specific - Global Spot" plan. Used at most every 45 minutes for each place.</p>' + box("moKey", S.moKey) + line("spot", "moKey") +
+      '<label class="key-l" for="bpfKey">Blended forecast key</label><p class="note">The "Blended Probabilistic Forecast" plan (UK only). Used at most every 2 hours for each place.</p>' + box("bpfKey", S.bpfKey) + line("blend", "bpfKey") +
+      '<button type="button" class="btn" id="saveKey">Save keys</button>' +
+      '<h4 class="key-l">One call for your phone and tablet</h4>' +
+      (!canShare() ? '<p class="note">Install the newest Sky Jury app to use this.</p>'
+        : i.on ? '<p class="note">' + (i.error ? "Not sharing at the moment: " + esc(i.error) + ". This device makes its own calls until it works again." : "On. Whichever device updates first makes the call, and the other one uses its answer.") + '</p><button type="button" class="btn ghost" id="shareOff">Stop sharing on this device</button>'
+        : '<p class="note">The first device to update makes the call and leaves the forecast, encrypted, in a private file in your GitHub account. The other one reads it there. Use the same Met Office keys on both. Your Lab Book token works, or <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Sky%20Jury" target="_blank" rel="noopener">make a new one</a>.</p>' +
+          '<input type="password" id="shareToken" placeholder="Paste your GitHub token" autocomplete="off"><button type="button" class="btn" id="shareOn">Share between devices</button>') +
+      '<p class="note" id="shareMsg" aria-live="polite"></p>';
+  }
+
   function showSettings(focus) {
     function seg(name, opts) {
       return '<div class="seg" role="radiogroup">' + opts.map(function (o) {
         return '<label><input type="radio" name="' + name + '" value="' + o[0] + '"' + (S[name] === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>";
       }).join("") + "</div>";
     }
-    var mo = load("sj.mo2", { places: {} });
     var R0 = state.result, H0 = R0 && R0.hours.length ? R0.hours[currentIndex(R0.hours)] : null;
     var html =
       '<button type="button" class="btn ghost" id="openPlaces">Places (' + pages().length + ")</button>" +
@@ -1221,17 +1362,13 @@
       "<h3>Your skin type</h3>" +
       '<p class="note">Used for the burn time under UV and sun.</p>' +
       '<div id="skinBox">' + skinPicker() + "</div>" +
-      '<details class="fold" id="moSec"' + (focus === "mo" ? " open" : "") + '><summary>Met Office site forecast <span class="sub">' + (S.moKey ? (mo.error ? "last try failed" : "on") : "optional") + "</span></summary><div class=\"fold-body\">" +
-      '<p class="note">Get a free key: sign up at datahub.metoffice.gov.uk, subscribe to the free "Site Specific - Global Spot" plan, then copy the API key here. It stays on this device. The app calls it at most once every 45 minutes for each place.</p>' +
-      '<input type="password" id="moKey" placeholder="Paste your API key" autocomplete="off" value="' + esc(S.moKey) + '">' +
-      (S.moKey ? '<p class="note">' + (mo.error ? "Last try failed: " + esc(mo.error) : mo.lastAt ? "Last answered at " + hhmm(mo.lastAt / 1000) + "." : "Not tried yet.") + " Calls today: " + (mo.day === new Date().toISOString().slice(0, 10) ? mo.count || 0 : 0) + " of 50.</p>" : "") +
-      '<button type="button" class="btn" id="saveKey">Save key</button></div></details>' +
+      '<details class="fold" id="moSec"' + (focus === "mo" ? " open" : "") + '><summary>Met Office forecasts <span class="sub">' + moSummary() + "</span></summary><div class=\"fold-body\">" + moPanel() + "</div></details>" +
       (Native && Native.widgetInfo ? '<details class="fold" id="widgetSec"' + (focus === "widget" ? " open" : "") + '><summary>Home-screen widget <span class="sub" id="widgetSub"></span></summary><div class="fold-body" id="widgetBox"></div></details>' : "") +
       (watchInfo() ? '<details class="fold" id="watchSec"><summary>Garmin watch <span class="sub" id="watchSub"></span></summary><div class="fold-body" id="watchBox"></div></details>' : "") +
       "<h3>App updates</h3>" + '<div id="updates"></div>' +
       '<details class="fold" id="aboutSec"><summary>About</summary><div class="fold-body">' +
       '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. " +
-      "Confidence comes from how closely the sources agree. The next-2-hours rain uses the five high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name.</p>" +
+      "Confidence comes from how closely the sources agree. The next-2-hours rain uses the high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name. With sharing on, it is also in the encrypted file in your own GitHub account.</p>" +
       '<p class="note credits">' + credits() + "</p></div></details>";
     openSheet("Settings", html, function () {
       updatePanel();
@@ -1251,11 +1388,23 @@
         S[c.name] = c.value; saveSettings(); render();
         if (state.result && isFirst(page())) publishWidget(state.result, state.where); // new units on the widget too
       });
-      $("saveKey").addEventListener("click", function () {
-        var key = $("moKey").value.trim(), changed = key !== S.moKey;
-        S.moKey = key; saveSettings(); closeSheet();
-        if (changed) { save("sj.mo2", { places: {} }); mem = {}; state.key = null; refresh(true); }
+      function storeKeys() { // a pasted key can bring spaces or line breaks with it; the keys themselves have none
+        var key = $("moKey").value.replace(/\s+/g, ""), key2 = $("bpfKey").value.replace(/\s+/g, ""), c1 = key !== S.moKey, c2 = key2 !== S.bpfKey;
+        S.moKey = key; S.bpfKey = key2; saveSettings();
+        if (c1) Share.forget("spot");
+        if (c2) Share.forget("blend");
+        if (c1 || c2) { mem = {}; state.key = null; }
+        return c1 || c2;
+      }
+      $("saveKey").addEventListener("click", function () { var changed = storeKeys(); closeSheet(); if (changed) refresh(true); });
+      if ($("shareOn")) $("shareOn").addEventListener("click", function () {
+        var t = $("shareToken").value.replace(/\s+/g, ""), b = $("shareOn"), msg = $("shareMsg");
+        if (!t) { msg.textContent = "Paste a token first."; return; }
+        b.disabled = true; msg.textContent = "Connecting…";
+        Share.connect(t).then(function () { S.shareToken = t; saveSettings(); if (storeKeys()) refresh(true); showSettings("mo"); })
+          .catch(function (e) { b.disabled = false; msg.textContent = friendly(e) + "."; });
       });
+      if ($("shareOff")) $("shareOff").addEventListener("click", function () { S.shareToken = ""; saveSettings(); Share.off(); showSettings("mo"); });
       widgetPanel();
       watchPanel();
       if (focus && $(focus + "Sec") && /^(mo|widget)$/.test(focus)) $("sheetContent").scrollTop = $(focus + "Sec").offsetTop - $("sheetContent").offsetTop - 10;
@@ -1519,20 +1668,37 @@
   function watchPanel() {
     var box = $("watchBox"); if (!box) return;
     var w = {}; try { w = JSON.parse(watchInfo()) || {}; } catch (e) { w = {}; }
-    var at = w.at ? (localDate(w.at / 1000) === localDate(Date.now() / 1000) ? hhmm(w.at / 1000) : dayShort(w.at / 1000) + " " + hhmm(w.at / 1000)) : "";
-    $("watchSub").textContent = w.garmin === false ? "needs Garmin Connect" : w.device ? (w.ok ? "sent " + at : "not sent yet") : "no watch yet";
+    watchSeen = watchInfo();
+    var when = function (ms) { return localDate(ms / 1000) === localDate(Date.now() / 1000) ? hhmm(ms / 1000) : dayShort(ms / 1000) + " " + hhmm(ms / 1000); };
+    // 1.16: sent = known to have arrived, passed = handed to Garmin Connect. Apps before 1.16.0 only say how the last try went.
+    var sent = w.sent || (w.sent == null && w.ok ? w.at : 0) || 0, passed = w.passed || 0, failed = w.failed || (w.sent == null && !w.ok ? w.at : 0) || 0;
+    var last = Math.max(sent, passed), say = "";
+    if (last) say = sent >= passed ? "The watch got the forecast at " + when(sent) + "." :
+      failed > passed ? "Sent at " + when(passed) + ", but Garmin Connect did not say it arrived." : "Sent at " + when(passed) + ".";
+    if (failed > last || (failed && !last)) say += (say ? " " : "") + "Last try " + when(failed) + ": " + esc(w.status || "not delivered") + ".";
+    $("watchSub").textContent = w.garmin === false ? "needs Garmin Connect" : last ? "sent " + when(last) : w.device ? "not sent yet" : "no watch yet";
     box.innerHTML = '<p class="note">' + (w.garmin === false ? "Sky Jury talks to your watch through the Garmin Connect app. Install it and pair your watch." :
         w.device ? "Watch: <b>" + esc(w.device) + "</b>" + (w.connected ? "" : " (not connected right now)") + ". " +
-          (at ? (w.ok ? "Last sent " + at + "." : "Last try " + at + ": " + esc(w.status || "not delivered") + ".") : "Nothing sent yet.") :
-        "Pair your watch in Garmin Connect and copy Sky Jury onto it. It then gets the same forecast as here, in the same units, every half hour.") + "</p>" +
+          (say || "Nothing sent yet.") :
+        "Pair your watch in Garmin Connect and copy Sky Jury onto it. It then gets the same forecast as here, in the same units, every 2 hours and whenever you open it on the watch.") + "</p>" +
       '<p class="note">The watch shows your first place. If the phone is out of reach, it checks six of the main models for itself.</p>' +
       '<button type="button" class="btn ghost" id="watchNow">Send to watch now</button>';
     $("watchNow").addEventListener("click", function () {
       if (state.result && isFirst(page())) publishWatch(state.result, state.where);
       else try { Native.watchResend(); } catch (e) { /* older app */ }
       this.textContent = "Sending…"; this.disabled = true;
-      setTimeout(watchPanel, 5000);
+      setTimeout(watchPanel, 12000);
     });
+    clearTimeout(watchTimer);
+    watchTimer = setTimeout(watchTick, 2000);
+  }
+  /** While Settings is open the watch lines follow what happens: the watch's answer can take a few seconds. */
+  var watchTimer = 0, watchSeen = "";
+  function watchTick() {
+    var sec = $("watchSec");
+    if (!sec || !sec.offsetParent) return; // Settings was closed; opening it draws the lines again
+    if (watchInfo() !== watchSeen) watchPanel();
+    else watchTimer = setTimeout(watchTick, 2000);
   }
   // back from Android's battery question: show the new answer
   document.addEventListener("visibilitychange", function () { if (!document.hidden && $("widgetBox")) widgetPanel(); });

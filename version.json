@@ -1,6 +1,6 @@
 {
-    "build":  15,
-    "name":  "1.15.0",
-    "notes":  "The landscapes are finished: real plants and stones, dry-stone walls, leafier trees, better reeds, a new dune, and lights at night on the lighthouses, church, windmill and wind turbines. On the phone it also sends the forecast to the Garmin watch (needs the 1.14.0 app or newer); the tablet has no watch part.",
+    "build":  18,
+    "name":  "1.18.0",
+    "notes":  "Tap a day to see how many sources expect rain, snow, cloud, sun or wind, and what each one says. 14 more forecast sources too. Sharing one Met Office call between your phone and tablet, and the German station forecast, need the 1.18.0 app from Google Drive.",
     "shell":  2
 }
