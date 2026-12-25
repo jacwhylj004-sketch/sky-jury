@@ -325,7 +325,6 @@ a { color: var(--accent); }
 .dg-wind { --dg: #7fe0c3; --dg2: #d8f7ec; }
 .dg-cloud { --dg: #d3dbe6; }
 .dg-uv { --dg: #cfa6ff; }
-.dg-more .dg:first-child { margin-top: 4px; }
 @media (min-width: 600px) { .dg-say { font-size: 14.5px; } .dg-head b { font-size: 16px; } }
 /* 1.23: every model for a day you pick (Settings) */
 .daypick { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px 12px; padding: 4px 18px; scrollbar-width: none; }

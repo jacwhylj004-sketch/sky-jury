@@ -1,6 +1,6 @@
 {
-    "build":  23,
-    "name":  "1.23.0",
-    "notes":  "With your server chosen, tapping a day now shows graphs of its forecast hour by hour: temperature, rain, wind, cloud, UV and more. What every model says about any day is in Settings, under Every model, day by day. Settings is tidied into groups that fold open.",
+    "build":  24,
+    "name":  "1.24.0",
+    "notes":  "The day graphs are all in view now: humidity, pressure and visibility are no longer in a drop-down.",
     "shell":  2
 }

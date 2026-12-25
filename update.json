@@ -1,8 +1,8 @@
 {
-    "build":  23,
-    "name":  "1.23.0",
+    "build":  24,
+    "name":  "1.24.0",
     "shell":  2,
-    "notes":  "With your server chosen, tapping a day now shows graphs of its forecast hour by hour: temperature, rain, wind, cloud, UV and more. What every model says about any day is in Settings, under Every model, day by day. Settings is tidied into groups that fold open.",
+    "notes":  "The day graphs are all in view now: humidity, pressure and visibility are no longer in a drop-down.",
     "files":  [
                   {
                       "path":  "index.html",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "0695d60a66dd39f9b59be050e09f0851ea90c5d83583fe3619b102dd262e1312",
+                      "sha256":  "ffa1833ffcb7ffcc2caf26cb6e9906f8217f1fb636ab955351d0b5e2e81bb7cf",
                       "size":  1466
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "802897a5246be2911fee43d00c4fe6e2224d433778b77ae56436323ba8291921",
-                      "size":  343
+                      "sha256":  "8ce745b42413fe81aff5c752f404b125a293602bfcdc5bb0b2f6fd4dae0dd711",
+                      "size":  182
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "0e3bd8442b5e25af007bd4426eb3b7aa69176c09feadee15b95eb8d643814dbb",
-                      "size":  35535
+                      "sha256":  "ed1b55b42343360ab0658e796028e62f98293039f9c9a9a5d1466cc853813b5f",
+                      "size":  35489
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "dc59a337e28997974ca533c6911e7d0d58c1bf708145f388069283aae159ce71",
-                      "size":  185073
+                      "sha256":  "6776c274469f4b88fc57c71f24b9d8007a170d6328691544990ed03bd7b3464a",
+                      "size":  184334
                   },
                   {
                       "path":  "js/chart.js",

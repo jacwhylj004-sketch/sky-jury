@@ -1596,11 +1596,11 @@
     function pts(k, f) { return L.filter(function (H) { return H[k] != null; }).map(function (H) { return [H.t, f ? f(H[k]) : H[k]]; }); }
     function whole(v) { return String(Math.round(v)); }
     var at = {}; L.forEach(function (H) { at[H.t] = H; });
-    var stops = L.map(function (H) { return H.t; }), main = [], more = [];
+    var stops = L.map(function (H) { return H.t; }), graphs = [];
     function hourTip(f) { return function (t) { return "<b>" + hhmm(t) + "</b><br>" + f(at[t]); }; }
     function wetTip(f) { return function (t) { var H = at[t + 1800]; return "<b>" + hhmm(t - 1800) + " to " + hhmm(t + 1800) + "</b><br>" + f(H); }; }
     function wetBars(k, f) { return wet.filter(function (H) { return H[k] != null; }).map(function (H) { return [H.t - 3600, H.t, f ? f(H[k]) : H[k], "dg-bar" + (E.group(H.code) === "snow" ? " snow" : "")]; }); }
-    function add(list, id, title, say, opts, key) { list.push({ id: id, title: title, say: say, opts: opts, key: key }); }
+    function add(id, title, say, opts, key) { graphs.push({ id: id, title: title, say: say, opts: opts, key: key }); }
     /** "35% at 10:00 ..." for figures where both ends matter; one figure when it hardly changes. */
     function ends(k, f, close, words) {
       var hi = best(L, k), lo = best(L, k, true);
@@ -1610,69 +1610,63 @@
     // the cards above give the highs, gusts and rain in all, worked out over the whole part, so the words here only say when
     var tl = [{ pts: pts("temp", cT), cls: "one" }];
     if (has("feels")) tl.push({ pts: pts("feels", cT), cls: "two" });
-    add(main, "temp", "Temperature", "Warmest at " + hhmm(best(L, "temp").t) + ", coldest at " + hhmm(best(L, "temp", true).t), { lines: tl, least: 4, height: 150, tick: function (v) { return Math.round(v) + "°"; },
+    add("temp", "Temperature", "Warmest at " + hhmm(best(L, "temp").t) + ", coldest at " + hhmm(best(L, "temp", true).t), { lines: tl, least: 4, height: 150, tick: function (v) { return Math.round(v) + "°"; },
       tip: hourTip(function (H) { return esc(I.words(H.code, isDayAt(H.t))) + "<br>" + fT(H.temp) + (H.feels != null ? ", feels like " + fT(H.feels) : ""); }) }, tl[1] && ["Temperature", "Feels like"]);
 
     var snowy = wet.some(function (H) { return E.group(H.code) === "snow"; }), fall = snowy ? "rain or snow" : "rain", pk = best(wetTodo, "pop"), mm = wetTodo.reduce(function (s, H) { return s + (H.precip || 0); }, 0), mk = best(wetTodo, "precip");
-    if (has("pop") && pk) add(main, "rain", "Chance of " + fall, pk.pop < 15 ? "Little chance of " + fall + " " + all : "Most likely from " + hhmm(pk.t - 3600) + " to " + hhmm(pk.t) + ", " + fP(pk.pop),
+    if (has("pop") && pk) add("rain", "Chance of " + fall, pk.pop < 15 ? "Little chance of " + fall + " " + all : "Most likely from " + hhmm(pk.t - 3600) + " to " + hhmm(pk.t) + ", " + fP(pk.pop),
       { bars: wetBars("pop"), lo: 0, hi: 100, step: 50, tick: function (v) { return v + "%"; }, wet: true, tip: wetTip(function (H) { return "Chance " + fP(H.pop); }) });
-    if (has("precip") && mm >= 0.2 && mk) add(main, "rain", snowy ? "How much rain or snow" : "How much rain", "Most from " + hhmm(mk.t - 3600) + " to " + hhmm(mk.t),
+    if (has("precip") && mm >= 0.2 && mk) add("rain", snowy ? "How much rain or snow" : "How much rain", "Most from " + hhmm(mk.t - 3600) + " to " + hhmm(mk.t),
       { bars: wetBars("precip", function (v) { return S.rain === "in" ? v / 25.4 : v; }), lo: 0, least: S.rain === "in" ? 0.04 : 1, tick: function (v) { return v === 0 ? "0" : S.rain === "in" ? v.toFixed(2) : v % 1 ? v.toFixed(1) : String(v); }, wet: true, tip: wetTip(function (H) { return fR(H.precip); }) });
 
     if (has("wind")) {
       var wl = [{ pts: pts("wind", cW), cls: "one" }], gk = best(todo, "gust"), wk = best(todo, "wind");
       if (has("gust")) wl.push({ pts: pts("gust", cW), cls: "two" });
       var top = gk || wk;
-      add(main, "wind", "Wind, " + WU[S.wind], (gk ? "Strongest gusts" : "Strongest") + " at " + hhmm(top.t) + (top.dir != null ? ", from the " + compass(top.dir) : ""),
+      add("wind", "Wind, " + WU[S.wind], (gk ? "Strongest gusts" : "Strongest") + " at " + hhmm(top.t) + (top.dir != null ? ", from the " + compass(top.dir) : ""),
         { lines: wl, lo: 0, least: cW(20), height: 140, tick: whole, arrows: L.filter(function (H, i) { return i % 2 === 0 && H.dir != null; }).map(function (H) { return [H.t, H.dir + 180]; }),
           tip: hourTip(function (H) { return "Wind " + fW(H.wind) + " " + compass(H.dir) + (H.gust != null ? "<br>Gusts " + fW(H.gust) : ""); }) }, wl[1] && ["Wind", "Gusts"]);
     }
-    if (has("cloud")) add(main, "cloud", "Cloud", ends("cloud", function (v) { return Math.round(v) + "%"; }, 10, ["Cloudiest", "clearest"]),
+    if (has("cloud")) add("cloud", "Cloud", ends("cloud", function (v) { return Math.round(v) + "%"; }, 10, ["Cloudiest", "clearest"]),
       { lines: [{ pts: pts("cloud"), cls: "one" }], area: true, lo: 0, hi: 100, step: 50, tick: function (v) { return v + "%"; }, tip: hourTip(function (H) { return Math.round(H.cloud) + "% of the sky"; }) });
     if (which === "day") {
       var uv = (R.uv || []).filter(function (u) { return u.uv != null && u.t - 3600 >= o.from && u.t <= o.to; }), ut = {}; // UV is the mean of the hour before
       uv.forEach(function (u) { ut[u.t - 1800] = u; });
       var up = uv.reduce(function (a, u) { return !a || u.uv > a.uv ? u : a; }, null);
-      if (up && uv.length > 5 && up.uv >= 0.95) add(main, "uv", "UV", "Highest " + Math.round(up.uv) + " (" + E.uvLevel(up.uv).toLowerCase() + ") around " + hhmm(up.t - 1800),
+      if (up && uv.length > 5 && up.uv >= 0.95) add("uv", "UV", "Highest " + Math.round(up.uv) + " (" + E.uvLevel(up.uv).toLowerCase() + ") around " + hhmm(up.t - 1800),
         { lines: [{ pts: uv.map(function (u) { return [u.t - 1800, u.uv]; }), cls: "one" }], area: true, lo: 0, least: 3, tick: whole, stops: uv.map(function (u) { return u.t - 1800; }), tip: function (t) { return "<b>" + hhmm(t) + "</b><br>UV " + Math.round(ut[t].uv) + ", " + E.uvLevel(ut[t].uv).toLowerCase(); } });
-      else if (up && uv.length > 5) add(main, "uv", "UV", "Under 1 all day", null);
+      else if (up && uv.length > 5) add("uv", "UV", "Under 1 all day", null);
     }
-    if (has("humidity")) add(more, "rain", "Humidity", ends("humidity", function (v) { return Math.round(v) + "%"; }, 5, ["Highest", "lowest"]),
+    if (has("humidity")) add("rain", "Humidity", ends("humidity", function (v) { return Math.round(v) + "%"; }, 5, ["Highest", "lowest"]),
       { lines: [{ pts: pts("humidity"), cls: "one" }], lo: 0, hi: 100, step: 50, tick: function (v) { return v + "%"; }, tip: hourTip(function (H) { return "Humidity " + Math.round(H.humidity) + "%" + (H.dew != null ? "<br>Dew point " + fT(H.dew) : ""); }) });
     if (has("pressure")) {
       var pr = L.filter(function (H) { return H.pressure != null; }), dp = pr[pr.length - 1].pressure - pr[0].pressure, inch = S.press === "inHg", pc = function (h) { return inch ? h * 0.02953 : h; };
-      add(more, "cloud", "Pressure, " + S.press, Math.abs(dp) < 1 ? "Steady at about " + fPr(pr[0].pressure) : (dp > 0 ? "Rising" : "Falling") + " from " + fPr(pr[0].pressure) + " to " + fPr(pr[pr.length - 1].pressure),
+      add("cloud", "Pressure, " + S.press, Math.abs(dp) < 1 ? "Steady at about " + fPr(pr[0].pressure) : (dp > 0 ? "Rising" : "Falling") + " from " + fPr(pr[0].pressure) + " to " + fPr(pr[pr.length - 1].pressure),
         { lines: [{ pts: pts("pressure", pc), cls: "one" }], least: inch ? 0.2 : 6, tick: function (v) { return inch ? v.toFixed(1) : whole(v); }, step: inch ? 0.1 : null, tip: hourTip(function (H) { return fPr(H.pressure) + " " + S.press; }) });
     }
     if (has("vis")) {
       var vl = best(L, "vis", true), vc = function (m) { return Math.min(S.dist === "km" ? m / 1000 : m / 1609.344, S.dist === "km" ? 40 : 25); };
-      add(more, "wind", "Visibility, " + (S.dist === "km" ? "km" : "miles"), "Lowest " + fD(vl.vis) + " at " + hhmm(vl.t), { lines: [{ pts: pts("vis", vc), cls: "one" }], lo: 0, least: 4, tick: whole, tip: hourTip(function (H) { return fD(H.vis); }) });
+      add("wind", "Visibility, " + (S.dist === "km" ? "km" : "miles"), "Lowest " + fD(vl.vis) + " at " + hhmm(vl.t), { lines: [{ pts: pts("vis", vc), cls: "one" }], lo: 0, least: 4, tick: whole, tip: hourTip(function (H) { return fD(H.vis); }) });
     }
 
-    function block(g, i, set) {
+    function block(g, i) {
       return '<section class="dg dg-' + g.id + '"><div class="dg-head"><b>' + g.title + "</b>" + (g.key ? '<span class="dg-key"><span>' + g.key[0] + '</span><span class="two">' + g.key[1] + "</span></span>" : "") + "</div>" +
-        '<p class="dg-say">' + g.say + ".</p>" + (set === "main" && i === 0 ? '<div class="dg-sky" aria-hidden="true"></div>' : "") + (g.opts ? '<div class="chart" data-g="' + set + i + '"></div>' : "") + "</section>";
+        '<p class="dg-say">' + g.say + ".</p>" + (i === 0 ? '<div class="dg-sky" aria-hidden="true"></div>' : "") + (g.opts ? '<div class="chart" data-g="' + i + '"></div>' : "") + "</section>";
     }
     box.innerHTML = '<h3 class="dn-title">' + (which === "day" ? "Day" : "Night") + ", hour by hour</h3>" +
       (o.partial ? '<p class="note">Rain, wind and the picture above cover only the hours still to come.</p>' : o.over ? '<p class="note">These hours have already passed.</p>' : "") +
       (R.ai ? "" : '<p class="note">Your server has no recent forecast for this place, so these are the app\'s own average.</p>') +
-      main.map(function (g, i) { return block(g, i, "main"); }).join("") +
-      (more.length ? '<details class="fold" id="dgMore"><summary>' + more.map(function (g, i) { var w = g.title.split(",")[0]; return i ? w.toLowerCase() : w; }).join(", ").replace(/, ([^,]*)$/, " and $1") + '</summary><div class="fold-body dg-more">' + more.map(function (g, i) { return block(g, i, "more"); }).join("") + "</div></details>" : "");
-    function paint(set, list) {
-      list.forEach(function (g, i) {
-        var el = box.querySelector('[data-g="' + set + i + '"]'); if (!el) return;
+      graphs.map(block).join("");
+    function draw() {
+      graphs.forEach(function (g, i) {
+        var el = box.querySelector('[data-g="' + i + '"]'); if (!el) return;
         C.day(el, Object.assign({ t0: o.from, t1: o.to, height: 116, hour: hh, nowT: now, label: g.title + ". " + g.say + ".", stops: g.opts.wet ? wet.map(function (H) { return H.t - 1800; }) : stops }, g.opts));
       });
-    }
-    function draw() {
-      paint("main", main);
-      if ($("dgMore") && $("dgMore").open) paint("more", more);
       var sky = box.querySelector(".dg-sky"), w = sky.clientWidth - 50; // the pictures stand above their hours: the graph keeps 38 at the left and 12 at the right
       sky.innerHTML = L.filter(function (H) { return (H.t - o.from) % 7200 === 0; }).map(function (H) { return '<span style="left:' + (38 + (H.t - o.from) / (o.to - o.from) * w).toFixed(1) + 'px">' + I.icon(H.code, isDayAt(H.t), 28) + "</span>"; }).join("");
     }
     draw();
     dayAgain = function () { if (box.isConnected && !$("sheet").hidden) draw(); };
-    if ($("dgMore")) $("dgMore").addEventListener("toggle", function () { if (this.open) paint("more", more); });
   }
 
   /** 1.23: what every model says about a day you pick, from Settings, whichever forecast is chosen there. */
