@@ -1,8 +1,8 @@
 {
-    "build":  22,
-    "name":  "1.22.0",
+    "build":  23,
+    "name":  "1.23.0",
     "shell":  2,
-    "notes":  "With your server chosen in Settings, its AI now decides every figure for all 16 days: temperature, rain, snow, wind, cloud, UV, visibility, pressure and humidity. Settings shows whether everything is from the AI, figure by figure, and what is normal for the date from past years. Drag your saved places into your own order in Places.",
+    "notes":  "With your server chosen, tapping a day now shows graphs of its forecast hour by hour: temperature, rain, wind, cloud, UV and more. What every model says about any day is in Settings, under Every model, day by day. Settings is tidied into groups that fold open.",
     "files":  [
                   {
                       "path":  "index.html",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "8e8029c4ebedd5f3b659ffa2a6dae826cf1917990756999b31772db9400ce8f3",
+                      "sha256":  "0695d60a66dd39f9b59be050e09f0851ea90c5d83583fe3619b102dd262e1312",
                       "size":  1466
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "c8c56ecbfb03b6902965527e6926e25459aa21e6bc5d62720906bde1f197fca5",
-                      "size":  416
+                      "sha256":  "802897a5246be2911fee43d00c4fe6e2224d433778b77ae56436323ba8291921",
+                      "size":  343
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "a6e9348c4f82f80fee8dbbbff1825f62f156dd6a84b183d3f9b3644bf1f77184",
-                      "size":  31959
+                      "sha256":  "0e3bd8442b5e25af007bd4426eb3b7aa69176c09feadee15b95eb8d643814dbb",
+                      "size":  35535
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,13 +51,13 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "38707f8e7d9af0e705f9371fd27b3ef7111b9b6df95bec5c02c934202f325743",
-                      "size":  171274
+                      "sha256":  "dc59a337e28997974ca533c6911e7d0d58c1bf708145f388069283aae159ce71",
+                      "size":  185073
                   },
                   {
                       "path":  "js/chart.js",
-                      "sha256":  "d33ea4c08ded4123650d11213ea4f6064016aa4a1868a6de24c18bd97c2d34ac",
-                      "size":  5720
+                      "sha256":  "73ee3b6ba1c296abcaa5c933efd4da1d5a119be28f559443c1ebbcab8ed36bac",
+                      "size":  11253
                   },
                   {
                       "path":  "js/engine.js",

@@ -297,9 +297,42 @@ a { color: var(--accent); }
 .c-cross { stroke: var(--text-2); stroke-width: 1; }
 .c-dot { fill: var(--accent); stroke: rgba(var(--tint), 1); stroke-width: 2; }
 .tip {
-  position: absolute; z-index: 20; pointer-events: none; background: rgba(15, 20, 30, 0.92); color: #fff;
+  position: absolute; z-index: 40; pointer-events: none; background: rgba(15, 20, 30, 0.92); color: #fff;
   font-size: 13px; line-height: 1.35; padding: 7px 10px; border-radius: 10px; max-width: 240px;
 }
+
+/* 1.23: a day's or a night's graphs, in the server setting. Each figure keeps its own colour; the second line of a pair is dashed. */
+.dg { margin-top: 18px; }
+.dg-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.dg-head b { font-size: 15px; }
+.dg-key { display: inline-flex; gap: 12px; font-size: 12px; color: var(--text-2); }
+.dg-key span::before { content: ""; display: inline-block; width: 16px; border-top: 2px solid var(--dg); vertical-align: middle; margin-right: 5px; }
+.dg-key .two::before { border-top: 2px dashed var(--dg2); }
+.dg-say { margin: 1px 0 6px; font-size: 13.5px; color: var(--text-2); }
+.dg-sky { position: relative; height: 30px; }
+.dg-sky > span { position: absolute; top: 0; margin-left: -14px; }
+.dg-line { fill: none; stroke: var(--dg); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dg-line.two { stroke: var(--dg2); stroke-dasharray: 5 5; }
+.dg-area { fill: var(--dg); opacity: 0.16; }
+.dg-dot { fill: var(--dg); stroke: rgba(var(--tint), 1); stroke-width: 2; }
+.dg-dot.two { fill: var(--dg2); }
+.dg-bar { fill: var(--dg); }
+.dg-bar.snow { fill: #ffffff; }
+.dg-arrow { fill: var(--dg); }
+.dg-past { fill: rgba(var(--tint), 0.45); }
+.dg-temp { --dg: #ffd54a; --dg2: #ff9d7a; }
+.dg-rain { --dg: #9cd2ff; }
+.dg-wind { --dg: #7fe0c3; --dg2: #d8f7ec; }
+.dg-cloud { --dg: #d3dbe6; }
+.dg-uv { --dg: #cfa6ff; }
+.dg-more .dg:first-child { margin-top: 4px; }
+@media (min-width: 600px) { .dg-say { font-size: 14.5px; } .dg-head b { font-size: 16px; } }
+/* 1.23: every model for a day you pick (Settings) */
+.daypick { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px 12px; padding: 4px 18px; scrollbar-width: none; }
+.daypick::-webkit-scrollbar { display: none; }
+.daypick button { flex: none; font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid transparent; border-radius: 12px; padding: 9px 13px; cursor: pointer; }
+.daypick button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.55); font-weight: 600; }
+.mp-sum { max-width: 420px; margin-top: 12px; }
 
 /* daily: day and night pictures, like a weather window */
 .days { display: grid; }
@@ -446,6 +479,22 @@ a { color: var(--accent); }
 .p-wx b { font-size: 18px; }
 
 /* settings */
+/* 1.23: short rows in groups. A row either opens a page (go), folds open, or holds one switch. */
+.set-h { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 20px 0 7px 14px; }
+.set-g { background: var(--bg); border-radius: 18px; }
+.set-g > .fold { margin: 0; background: none; border-radius: 0; }
+.set-g > * + * { border-top: 1px solid var(--line); }
+.set-row, .set-g > .fold > summary { min-height: 52px; box-sizing: border-box; padding: 8px 14px; font-size: 15.5px; font-weight: 600; }
+.set-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; width: 100%; }
+.set-row.go { font-family: inherit; color: var(--text); text-shadow: inherit; text-align: left; background: none; border-width: 0; cursor: pointer; border-radius: 18px; }
+.set-g > * + .set-row.go { border-top: 1px solid var(--line); border-radius: 0; }
+.set-row.go .sub { margin-left: auto; font-weight: 500; }
+.set-row.go::after { content: ""; flex: none; width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); margin-right: 6px; }
+.set-g > .fold > summary .sub { text-align: right; font-size: 13.5px; }
+.set-g > .fold > .fold-body { padding-bottom: 16px; }
+.set-g > .fold > .fold-body > :first-child { margin-top: 0; }
+.set-g .fold .fold { margin-top: 12px; }
+.set-g .fold .fold > summary { font-size: 14.5px; }
 input[type="search"], input[type="password"] {
   width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
   border-radius: 12px; padding: 11px 12px; margin-top: 8px;

@@ -1,6 +1,6 @@
 {
-    "build":  22,
-    "name":  "1.22.0",
-    "notes":  "With your server chosen in Settings, its AI now decides every figure for all 16 days: temperature, rain, snow, wind, cloud, UV, visibility, pressure and humidity. Settings shows whether everything is from the AI, figure by figure, and what is normal for the date from past years. Drag your saved places into your own order in Places.",
+    "build":  23,
+    "name":  "1.23.0",
+    "notes":  "With your server chosen, tapping a day now shows graphs of its forecast hour by hour: temperature, rain, wind, cloud, UV and more. What every model says about any day is in Settings, under Every model, day by day. Settings is tidied into groups that fold open.",
     "shell":  2
 }

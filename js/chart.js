@@ -106,5 +106,74 @@
     hit.addEventListener("pointercancel", hide);
   }
 
-  root.SJChart = { draw: draw };
+  /**
+   * 1.23: one figure through a day or a night. Times are in seconds.
+   * opts: { t0, t1, lines: [{ pts: [[t, v]], cls }], bars: [[from, to, v, cls]], area (fill under the first line), lo, hi (fixed ends of the
+   * scale), least (the smallest span of the scale), step, tick(v) -> words, hour(t) -> "07", arrows: [[t, degrees the wind blows to]], height,
+   * nowT, label, stops: [times a finger can land on], tip(t) -> html }
+   */
+  function day(box, opts) {
+    box.innerHTML = "";
+    var W = Math.max(240, box.clientWidth || 320), Hh = opts.height || 120, arrows = opts.arrows || [];
+    var m = { l: 38, r: 12, t: 10, b: arrows.length ? 42 : 22 }, pw = W - m.l - m.r, ph = Hh - m.t - m.b;
+    var svg = el("svg", { viewBox: "0 0 " + W + " " + Hh, width: "100%", height: Hh, role: "img", "aria-label": opts.label || "" }, box);
+    var lines = opts.lines || [], bars = opts.bars || [], vals = [];
+    lines.forEach(function (l) { l.pts.forEach(function (p) { vals.push(p[1]); }); });
+    bars.forEach(function (b) { vals.push(b[2]); });
+    if (!vals.length) return;
+    var lo = opts.lo != null ? opts.lo : Math.min.apply(null, vals), hi = opts.hi != null ? opts.hi : Math.max.apply(null, vals);
+    var least = opts.least || 0, step;
+    if (hi - lo < least) { if (opts.lo != null) hi = lo + least; else { var mid = (hi + lo) / 2; lo = mid - least / 2; hi = mid + least / 2; } }
+    step = opts.step || niceStep(hi - lo, 3);
+    if (opts.lo == null) lo = Math.floor(lo / step + 1e-9) * step;
+    if (opts.hi == null) hi = Math.ceil(hi / step - 1e-9) * step;
+    function X(t) { return m.l + (t - opts.t0) / (opts.t1 - opts.t0) * pw; }
+    function Y(v) { return m.t + ph - (v - lo) / (hi - lo) * ph; }
+    var grid = el("g", { class: "c-grid" }, svg);
+    for (var v = lo; v <= hi + step * 1e-6; v += step) {
+      el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }, grid);
+      el("text", { x: m.l - 7, y: Y(v) + 4, class: "c-axis", "text-anchor": "end" }, svg).textContent = opts.tick(v);
+    }
+    for (var t = opts.t0; t <= opts.t1; t += 3 * 3600) el("text", { x: X(t), y: Hh - 6, class: "c-axis", "text-anchor": "middle" }, svg).textContent = opts.hour(t);
+    bars.forEach(function (b) {
+      var x0 = X(b[0]) + 1, x1 = X(b[1]) - 1, h = b[2] > 0 ? Math.max(1.5, Y(lo) - Y(b[2])) : 0, y = Y(lo) - h, r = Math.min(4, (x1 - x0) / 2, h);
+      if (h) el("path", { class: b[3], d: "M" + x0 + "," + Y(lo) + "V" + (y + r) + "Q" + x0 + "," + y + " " + (x0 + r) + "," + y + "H" + (x1 - r) + "Q" + x1 + "," + y + " " + x1 + "," + (y + r) + "V" + Y(lo) + "Z" }, svg);
+    });
+    function path(pts) { return pts.map(function (p, i) { return (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1); }).join(""); }
+    if (opts.area && lines[0].pts.length > 1) {
+      var P = lines[0].pts;
+      el("path", { class: lines[0].cls + " dg-area", d: path(P) + "L" + X(P[P.length - 1][0]).toFixed(1) + "," + Y(lo) + "L" + X(P[0][0]).toFixed(1) + "," + Y(lo) + "Z" }, svg);
+    }
+    lines.slice().reverse().forEach(function (l) { el("path", { class: l.cls + " dg-line", d: path(l.pts) }, svg); }); // the first line on top
+    arrows.forEach(function (a) { el("path", { class: "dg-arrow", d: "M0,-6L4,5L0,2.5L-4,5Z", transform: "translate(" + X(a[0]).toFixed(1) + "," + (m.t + ph + 11) + ") rotate(" + Math.round(a[1]) + ")" }, svg); });
+    if (opts.nowT > opts.t0 && opts.nowT < opts.t1) { // what has passed is a little darker
+      el("rect", { class: "dg-past", x: m.l, y: m.t, width: X(opts.nowT) - m.l, height: ph }, svg);
+      el("line", { x1: X(opts.nowT), x2: X(opts.nowT), y1: m.t, y2: m.t + ph, class: "c-now" }, svg);
+    }
+    var cross = el("line", { x1: 0, x2: 0, y1: m.t, y2: m.t + ph, class: "c-cross", visibility: "hidden" }, svg);
+    var dots = lines.map(function (l) { return el("circle", { r: 4.5, class: l.cls + " dg-dot", visibility: "hidden" }, svg); });
+    var hit = el("rect", { x: m.l - 8, y: 0, width: pw + 16, height: Hh, fill: "transparent" }, svg), tip = document.getElementById("tip");
+    function show(ev) {
+      var rect = svg.getBoundingClientRect(), at = opts.t0 + ((ev.clientX - rect.left) / rect.width * W - m.l) / pw * (opts.t1 - opts.t0);
+      var s = opts.stops.reduce(function (a, b) { return Math.abs(b - at) < Math.abs(a - at) ? b : a; }), x = X(s), top = m.t + ph;
+      cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
+      lines.forEach(function (l, i) {
+        var p = l.pts.filter(function (q) { return q[0] === s; })[0];
+        dots[i].setAttribute("visibility", p ? "visible" : "hidden");
+        if (p) { dots[i].setAttribute("cx", x); dots[i].setAttribute("cy", Y(p[1])); top = Math.min(top, Y(p[1])); }
+      });
+      bars.forEach(function (b) { if ((b[0] + b[1]) / 2 === s) top = Math.min(top, Y(b[2])); });
+      tip.innerHTML = opts.tip(s); tip.hidden = false;
+      var tw = tip.offsetWidth;
+      tip.style.left = Math.min(document.documentElement.clientWidth - tw - 8, Math.max(8, rect.left + x / W * rect.width - tw / 2)) + "px";
+      tip.style.top = (rect.top + top + window.scrollY - tip.offsetHeight - 14) + "px";
+    }
+    function hide() { cross.setAttribute("visibility", "hidden"); dots.forEach(function (d) { d.setAttribute("visibility", "hidden"); }); tip.hidden = true; }
+    hit.addEventListener("pointermove", show);
+    hit.addEventListener("pointerdown", show);
+    hit.addEventListener("pointerleave", hide);
+    hit.addEventListener("pointercancel", hide);
+  }
+
+  root.SJChart = { draw: draw, day: day };
 })(this);
