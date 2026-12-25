@@ -1,8 +1,8 @@
 {
-    "build":  21,
-    "name":  "1.21.0",
+    "build":  22,
+    "name":  "1.22.0",
     "shell":  2,
-    "notes":  "The main figures can come from your own server on the Beelink, with a switch between Server and App models and a Test server button in Settings. Until the server runs, the app shows its own average as before. The Next 2 hours card now says snow when it is snowing.",
+    "notes":  "With your server chosen in Settings, its AI now decides every figure for all 16 days: temperature, rain, snow, wind, cloud, UV, visibility, pressure and humidity. Settings shows whether everything is from the AI, figure by figure, and what is normal for the date from past years. Drag your saved places into your own order in Places.",
     "files":  [
                   {
                       "path":  "index.html",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "c76bed6a50b4879be8f2060d1049a798c4abefb5374f444c33efa968d437266a",
+                      "sha256":  "8e8029c4ebedd5f3b659ffa2a6dae826cf1917990756999b31772db9400ce8f3",
                       "size":  1466
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "9187453d7438307c6cad2ef4172a744b3c8c6f014468676ce1695ded5c1ee369",
-                      "size":  347
+                      "sha256":  "c8c56ecbfb03b6902965527e6926e25459aa21e6bc5d62720906bde1f197fca5",
+                      "size":  416
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "fef2762ce2f7a0e6bf836c5eaf563a9d480b96e28a2f5fc503c3428c30273c70",
-                      "size":  31054
+                      "sha256":  "a6e9348c4f82f80fee8dbbbff1825f62f156dd6a84b183d3f9b3644bf1f77184",
+                      "size":  31959
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "57e0e340f400afb23514277bdd3aed7ae6b7e9cbdb29d59dc8b0ee6c2455ebf0",
-                      "size":  162664
+                      "sha256":  "38707f8e7d9af0e705f9371fd27b3ef7111b9b6df95bec5c02c934202f325743",
+                      "size":  171274
                   },
                   {
                       "path":  "js/chart.js",
@@ -61,13 +61,13 @@
                   },
                   {
                       "path":  "js/engine.js",
-                      "sha256":  "5c4c03509e2f1b8497b872ac6369cfdc6205a8f7c8e0238b439d3c8f842fe72e",
-                      "size":  59654
+                      "sha256":  "57fbf5e57e1967aa73ca31fdefad50386cfdfbc8469aa5f67ca6b570fdb558f3",
+                      "size":  64215
                   },
                   {
                       "path":  "js/icons.js",
-                      "sha256":  "17be3421fb0d8efb1719b5696a0b20076e92261a8da48e423f2fdc55697bcdc6",
-                      "size":  7067
+                      "sha256":  "43573c8d29d45afb88c29972aa270db3df17aea4aff953116f514fb2e3d5170c",
+                      "size":  7255
                   },
                   {
                       "path":  "js/models.js",

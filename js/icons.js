@@ -61,6 +61,7 @@
     settings: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.6" fill="currentColor"/><circle cx="15" cy="17" r="2.6" fill="currentColor"/></g></svg>',
     close: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>',
     gps: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M21 3L3 10.5l7 2.5 2.5 7z"/></svg>',
+    drag: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 7.5h14M5 12h14M5 16.5h14"/></svg>',
     pin: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>',
     arrow: function (deg) { // points the way the wind blows to
       return '<svg class="wind-arrow" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="transform:rotate(' + Math.round((deg || 0) + 180) + 'deg)"><path fill="currentColor" d="M12 3l5 14-5-3-5 3z"/></svg>';

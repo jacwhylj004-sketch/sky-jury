@@ -291,12 +291,31 @@
     c.raw.ai = a; keepLast(c); keep(c);
     if (state.c && state.key === c.key && state.fetchedAt === c.at) { state.raw.ai = a; state.result = build(state.c); render(); }
     if ($("aiState")) $("aiState").innerHTML = aiState();
+    if ($("aiAll")) $("aiAll").innerHTML = aiAll();
     if (isFirst(pages().find(function (p) { return p.key === c.key; }))) publishWidget(build(c), c.where);
   }
   function aiParts(a) { // what the server decides here, in words
     var x = (a && a.wx) || {}, l = ["temperature"];
-    [["wind", "wind"], ["gust", "gusts"], ["dew", "humidity"], ["press", "pressure"], ["rain", "chance of rain"], ["snow", "snow"]].forEach(function (p) { if (x[p[0]] && x[p[0]].some(function (v) { return v != null; })) l.push(p[1]); });
+    [["wind", "wind"], ["gust", "gusts"], ["dew", "humidity"], ["press", "pressure"], ["rain", "chance of rain"], ["mm", "rain amount"], ["snow", "snow"], ["cl", "cloud"], ["uvx", "UV"], ["vis", "visibility"], ["dir", "wind direction"]].forEach(function (p) { if (x[p[0]] && x[p[0]].some(function (v) { return v != null; })) l.push(p[1]); });
     return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0];
+  }
+  /** 1.22 (Jac): is everything from the AI? By figure and range, as the server says: "ai" its own decision, "calc" worked out from its figures, "avg" the average. */
+  var AI_FIGS = [["temp", "Temperature"], ["feels", "Feels like"], ["code", "Weather picture"], ["cloud", "Cloud"], ["rain", "Rain amount"], ["chance", "Chance of rain"], ["snowp", "Rain or snow"], ["wind", "Wind"], ["gust", "Gusts"], ["dir", "Wind direction"], ["hum", "Humidity"], ["dew", "Dew point"], ["press", "Pressure"], ["vis", "Visibility"], ["uv", "UV"]];
+  function aiAll() {
+    var a = state.result && state.result.ai, by = a && a.by;
+    if (S.tempFrom === "app") return '<p class="note"><b>Is everything from the AI?</b> No. App models is chosen, so nothing is.</p>';
+    if (!a) return '<p class="note"><b>Is everything from the AI?</b> No. The app\'s own average is showing.</p>';
+    if (!by) return '<p class="note"><b>Is everything from the AI?</b> Your server is too old to say.</p>';
+    var figs = AI_FIGS.filter(function (f) { return by[f[0]]; }), isAI = function (v) { return v === "ai" || v === "calc"; };
+    function missing(k) { return figs.filter(function (f) { return !isAI(by[f[0]][k]); }).map(function (f) { return f[1].toLowerCase(); }); }
+    var soon = [0, 1, 2].reduce(function (o, k) { missing(k).forEach(function (n) { if (o.indexOf(n) < 0) o.push(n); }); return o; }, []), later = missing(3), say;
+    if (!soon.length && !later.length) say = "Yes, every figure is.";
+    else if (!soon.length) say = "Yes for the next 2½ days. After that, " + (later.length < figs.length ? "some of it is still the average of every source." : "it is the average of every source.");
+    else if (soon.length === figs.length) say = "Not yet. It is still learning here, so the average of every source shows for now.";
+    else say = "Not all of it yet. Still an average in the next 2½ days: " + (soon.length > 1 ? soon.slice(0, -1).join(", ") + " and " + soon[soon.length - 1] : soon[0]) + ".";
+    return '<p class="note"><b>Is everything from the AI?</b> ' + say + '</p><details class="fold"><summary>See each figure</summary><div class="fold-body"><table class="mtable"><thead><tr><th>Figure</th><th>12 h</th><th>36 h</th><th>60 h</th><th>Later</th></tr></thead><tbody>' +
+      figs.map(function (f) { return "<tr><td>" + f[1] + "</td>" + [0, 1, 2, 3].map(function (k) { return isAI(by[f[0]][k]) ? "<td>AI</td>" : '<td class="ai-avg">Average</td>'; }).join("") + "</tr>"; }).join("") +
+      '</tbody></table><p class="note">Hours are from now. The AI decides every figure, also where it is not better than the average yet. The next 2 hours card starts from 15-minute forecasts and follows the AI\'s rain. The confidence shows how well the sources agree.</p></div></details>';
   }
   function aiState() { // one line: what the figures on the screen come from
     var c = load("sj.ai", {}), a = state.result && state.result.ai;
@@ -310,9 +329,10 @@
     if (!S.shareToken) return '<p class="note">To use your server, paste the GitHub token it has. It is the same one that shares forecasts between devices. <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Sky%20Jury" target="_blank" rel="noopener">Make one</a> if you have none.</p><input type="password" id="aiToken" placeholder="Paste your GitHub token" aria-label="GitHub token" autocomplete="off"><button type="button" class="btn" id="aiOn">Connect</button><p class="note" id="aiMsg" aria-live="polite"></p>';
     var a = state.result && state.result.ai;
     var g = ((a && a.score) || []).filter(function (x) { return x.n >= 100; }), f = function (d) { return (S.temp === "F" ? d * 1.8 : d).toFixed(1) + "°"; };
-    return '<p class="note" id="aiState">' + aiState() + '</p><button type="button" class="btn ghost" id="aiTest">Test server</button><div id="aiTestMsg" aria-live="polite"></div>' +
-      '<details class="fold" id="aiSec"><summary>How your server decides</summary><div class="fold-body"><p class="note">Its AI starts from the weather models, then corrects them using airport measurements and how wrong each has been lately. It only decides what it has been shown to do better than the average. The rest stays the average of every source.</p>' +
+    return '<p class="note" id="aiState">' + aiState() + '</p><div id="aiAll">' + aiAll() + '</div><button type="button" class="btn ghost" id="aiTest">Test server</button><div id="aiTestMsg" aria-live="polite"></div>' +
+      '<details class="fold" id="aiSec"><summary>How your server decides</summary><div class="fold-body"><p class="note">Its AI starts from the weather models, then corrects them using airport measurements and how wrong each has been lately. It decides every figure, also the ones where it is not better than the average yet, and learns several times a day. After 2½ days it moves the average the way it usually does here.</p>' +
       (a && a.st && a.st.length ? '<p class="note">Measurements used here: ' + a.st.map(function (x) { return esc(x.name); }).join(", ") + ".</p>" : "") +
+      (a && a.normal ? '<p class="note">From ' + a.normal.years + " past years at " + esc(a.normal.station) + ", normal for the date is " + fT(a.normal.hi) + " by day and " + fT(a.normal.lo) + " at night. The warmest on this date was " + fT(a.normal.recHi[0]) + " (" + a.normal.recHi[1] + ") and the coldest " + fT(a.normal.recLo[0]) + " (" + a.normal.recLo[1] + ").</p>" : "") +
       (g.length ? '<table class="mtable"><thead><tr><th>Average miss, last 30 days</th><th>Server</th><th>App</th></tr></thead><tbody>' + g.map(function (x) {
         return "<tr><td>" + x.hours[0] + " to " + x.hours[1] + " hours ahead</td><td>" + f(x.ai) + "</td><td>" + f(x.average) + "</td></tr>";
       }).join("") + '</tbody></table><p class="note">Measured at ' + esc(a.st[0].name) + ".</p>" : "") + "</div></details>";
@@ -489,8 +509,8 @@
     res.moPlace = placeMo; res.station = raw.mos ? raw.mos.station : null;
     res.astro = raw.astro && raw.astro.daily ? raw.astro.daily : c.where && c.where.lat != null ? Off.sun(c.where.lat, c.where.lon, om.grid.times.filter(function (t) { return +hh(t) === 0; })) : null;
     res.astroH = raw.astro && raw.astro.hourly ? raw.astro.hourly : null;
-    res.uv = E.uvBlend(raw.astro, raw.cams);
-    res.nowcast = E.nowcast(raw.m15);
+    res.uv = E.aiUV(E.uvBlend(raw.astro, raw.cams), ai && ai.wx);
+    res.nowcast = E.aiNow(E.nowcast(raw.m15), res.hours);
     res.day = localDate(Date.now() / 1000);
     return res;
   }
@@ -728,7 +748,7 @@
     c.m15Busy = true;
     minutely(c.where.lat, c.where.lon).then(function (m15) {
       c.raw.m15 = m15; c.m15At = Date.now();
-      if (state.key === c.key && state.result) { state.result.nowcast = E.nowcast(m15); renderNowcast(state.result); }
+      if (state.key === c.key && state.result) { state.result.nowcast = E.aiNow(E.nowcast(m15), state.result.hours); renderNowcast(state.result); }
     }).catch(function () { /* keep the last one */ }).then(function () { c.m15Busy = false; });
   }
 
@@ -946,7 +966,7 @@
     drawPlace();
     if (state.result && state.c) { // a forecast that has been on screen, or kept, for a while
       if (state.result.day !== localDate(Date.now() / 1000)) state.result = build(state.c);
-      else if (state.result.nowcast && state.result.nowcast.steps[0].t < Date.now() / 1000 - 900) state.result.nowcast = E.nowcast(state.raw.m15);
+      else if (state.result.nowcast && state.result.nowcast.steps[0].t < Date.now() / 1000 - 900) state.result.nowcast = E.aiNow(E.nowcast(state.raw.m15), state.result.hours);
     }
     var R = state.result;
     $("app").classList.toggle("empty", !R || !R.hours.length);
@@ -1601,17 +1621,20 @@
 
   // ---------- places ----------
   function showPlaces() {
-    var pk = load("sj.peek", {});
+    var pk = load("sj.peek", {}), canMove = S.saved.length > 1;
     var row = function (p, i) {
       var k = keyOf(p), v = pk[k], far = state.key === "gps" && state.km, town = p.gps && !far && (state.key === "gps" && state.where && state.where.name || v && v.name), code = p.gps && !far && myPostcode(), nm = p.gps ? code || town || "Where you are" : p.name;
-      return '<div class="prow' + (i === S.page ? " on" : "") + '"><button type="button" class="pgo" data-go="' + i + '">' +
-        '<span class="p-ic">' + (p.gps ? I.UI.gps : I.UI.pin) + "</span>" +
+      return '<div class="prow' + (i === S.page ? " on" : "") + '">' +
+        (canMove && !p.gps ? '<button type="button" class="p-drag" data-move="' + (S.useGps ? i - 1 : i) + '" aria-label="Move ' + esc(p.name) + ", number " + (i + 1) + " of " + pages().length + '. Use the up and down arrow keys.">' + I.UI.drag + "</button>" : "") +
+        '<button type="button" class="pgo" data-go="' + i + '">' +
+        (canMove && !p.gps ? "" : '<span class="p-ic">' + (p.gps ? I.UI.gps : I.UI.pin) + "</span>") +
         '<span class="p-name"><b>' + esc(nm) + "</b><span class=\"sub\">" + esc(p.gps ? "Your location" + (code && town ? ", " + town : "") : p.area || "") + "</span></span>" +
         (v ? '<span class="p-wx">' + I.icon(v.code, v.day, 30) + "<b>" + fT(v.temp) + '</b><span class="sub">' + fT(v.hi) + " / " + fT(v.lo) + "</span></span>" : "") + "</button>" +
         (p.gps ? "" : '<button type="button" class="link sm" data-del="' + (S.useGps ? i - 1 : i) + '" aria-label="Remove ' + esc(p.name) + '">Remove</button>') + "</div>";
     };
     var html = '<div class="search"><input type="search" id="placeQ" placeholder="Search for a town, city or postcode" aria-label="Search for a town, city or postcode" autocomplete="off" autocorrect="off" spellcheck="false"><div id="placeResults"></div></div>' +
-      '<div class="plist">' + (pages().map(row).join("") || '<p class="note">No places yet. Search above, or turn on your location.</p>') + "</div>" +
+      '<div class="plist" id="plist">' + (pages().map(row).join("") || '<p class="note">No places yet. Search above, or turn on your location.</p>') + "</div>" +
+      (canMove ? '<p class="note">Drag the three lines to change the order.' + (S.useGps ? " Where you are always stays first." : " The widget shows the first place.") + "</p>" : "") +
       '<label class="switch"><input type="checkbox" id="gpsToggle"' + (S.useGps ? " checked" : "") + "><span>Show where I am as the first place (GPS)</span></label>" +
       '<p class="note">Swipe left or right on the big temperature to move between places.</p>' +
       '<p class="note">' + esc(keptWords()) + "</p>";
@@ -1642,6 +1665,14 @@
         if (S.useGps && !k) S.page = 0;
         saveSettings(); state.key = null; showPlaces(); refresh(false);
       });
+      sortable($("plist"), function (from, to, focus) {
+        movePlace(from, to);
+        var top = $("sheetContent").scrollTop, typed = q.value;
+        showPlaces();
+        $("sheetContent").scrollTop = top;
+        if (typed) { $("placeQ").value = typed; $("placeQ").dispatchEvent(new Event("input")); }
+        if (focus) { var h = document.querySelector('[data-move="' + to + '"]'); if (h) h.focus(); }
+      });
       Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (b) { b.addEventListener("click", function () { closeSheet(); goPage(+b.dataset.go); }); });
       Array.prototype.forEach.call(document.querySelectorAll("[data-del]"), function (b) {
         b.addEventListener("click", function () {
@@ -1653,6 +1684,69 @@
           if (idx < 0) { state.key = null; refresh(false); }
           drawPlace(); showPlaces();
         });
+      });
+    });
+  }
+  /** 1.22 (Jac): the saved places in your own order. Where you are stays first; the place that is open stays open. */
+  function movePlace(from, to) {
+    var cur = page() && page().key, first = pages()[0].key;
+    S.saved.splice(to, 0, S.saved.splice(from, 1)[0]);
+    S.page = Math.max(0, pages().findIndex(function (p) { return p.key === cur; }));
+    saveSettings(); drawPlace();
+    var pg = pages()[0];
+    if (pg.key === first) return;
+    // no GPS page, so another place is now the one on the widget and the watch
+    if (mem[pg.key]) { save("sj.widgetWhere", mem[pg.key].where); publishWidget(build(mem[pg.key]), mem[pg.key].where); }
+    else Kept.get(pg.key).then(function (c) { if (c && c.raw && isFirst(pg)) { save("sj.widgetWhere", c.where); return publishWidget(build(c), c.where, c.at); } }).catch(function () { /* the widget's own update brings it */ });
+  }
+  /**
+   * Dragging the handles in a list of places. The row follows the finger, the others make room, and the sheet scrolls when
+   * the finger is near its top or bottom. moved(from, to, byKey) is called once, when the row is let go somewhere else.
+   */
+  function sortable(list, moved) {
+    var box = $("sheetContent"), handles = Array.prototype.slice.call(list.querySelectorAll(".p-drag")), rows = handles.map(function (h) { return h.parentNode; });
+    var held = null; // the drag that is going on
+    function place() { // puts every row where it belongs for the finger's position
+      var d = held, r = d.at[d.from], y = d.y - d.y0 + box.scrollTop - d.scroll0;
+      y = Math.max(d.at[0].top - r.top, Math.min(d.at[rows.length - 1].bottom - r.bottom, y));
+      var to = d.from; // it changes places with a row once its edge is past that row's middle
+      d.at.forEach(function (o, i) { var m = (o.top + o.bottom) / 2; if (i < d.from && r.top + y < m && i < to) to = i; if (i > d.from && r.bottom + y > m) to = i; });
+      d.to = to;
+      rows.forEach(function (el, i) {
+        var s = i === d.from ? y : i > d.from && i <= to ? -(r.bottom - r.top) : i < d.from && i >= to ? r.bottom - r.top : 0;
+        el.style.transform = s ? "translateY(" + s + "px)" : "";
+      });
+    }
+    function creep() { // scrolls while the finger rests near an edge
+      if (!held || !list.isConnected) return;
+      var b = box.getBoundingClientRect(), up = b.top + 56 - held.y, down = held.y - (b.bottom - 72), v = up > 0 ? -up : down > 0 ? down : 0;
+      if (v) { var was = box.scrollTop; box.scrollTop += Math.max(-12, Math.min(12, v / 5)); if (box.scrollTop !== was) place(); }
+      requestAnimationFrame(creep);
+    }
+    function end(keep) {
+      var d = held; if (!d) return;
+      held = null;
+      list.classList.remove("moving"); rows[d.from].classList.remove("held");
+      rows.forEach(function (el) { el.style.transform = ""; });
+      if (keep && d.to !== d.from && !$("sheet").hidden) moved(d.from, d.to, false);
+    }
+    handles.forEach(function (h, i) {
+      h.addEventListener("pointerdown", function (e) {
+        if (held || e.button) return;
+        h.setPointerCapture(e.pointerId);
+        held = { id: e.pointerId, from: i, to: i, y: e.clientY, y0: e.clientY, scroll0: box.scrollTop, at: rows.map(function (el) { var r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }) };
+        list.classList.add("moving"); rows[i].classList.add("held");
+        requestAnimationFrame(creep);
+      });
+      h.addEventListener("pointermove", function (e) { if (held && held.id === e.pointerId) { held.y = e.clientY; place(); } });
+      h.addEventListener("pointerup", function (e) { if (held && held.id === e.pointerId) end(true); });
+      h.addEventListener("pointercancel", function (e) { if (held && held.id === e.pointerId) end(false); });
+      h.addEventListener("contextmenu", function (e) { e.preventDefault(); }); // a long press is the start of a drag here
+      h.addEventListener("keydown", function (e) {
+        var to = i + (e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0);
+        if (held || to === i) return;
+        e.preventDefault();
+        if (to >= 0 && to < rows.length) moved(i, to, true);
       });
     });
   }
@@ -1726,7 +1820,7 @@
       (watchInfo() ? '<details class="fold" id="watchSec"><summary>Garmin watch <span class="sub" id="watchSub"></span></summary><div class="fold-body" id="watchBox"></div></details>' : "") +
       "<h3>App updates</h3>" + '<div id="updates"></div>' +
       '<details class="fold" id="aboutSec"><summary>About</summary><div class="fold-body">' +
-      '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. With your server chosen in Settings, its AI decides the temperature and whatever else it does better. " +
+      '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. With your server chosen in Settings, its AI decides the figures instead. " +
       "Confidence comes from how closely the sources agree. The next-2-hours rain uses the high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name. It also goes to postcodes.io for your postcode, and so does a postcode you search for. With sharing or your server on, it is also in the encrypted file in your own GitHub account.</p>" +
       '<p class="note credits">' + credits() + "</p></div></details>";
     openSheet("Settings", html, function () {

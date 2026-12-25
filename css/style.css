@@ -423,6 +423,7 @@ a { color: var(--accent); }
 .mtable th { text-align: left; color: var(--text-2); font-weight: 500; font-size: 12px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .mtable td { padding: 7px 4px; border-bottom: 1px solid var(--line); }
 .mtable td + td { white-space: nowrap; }
+.mtable td.ai-avg { color: var(--text-2); }
 .mtable td.dropped { color: var(--text-2); text-decoration: line-through; }
 .tag { text-decoration: none; display: inline-block; font-size: 11px; color: var(--low); font-weight: 600; }
 
@@ -430,6 +431,12 @@ a { color: var(--accent); }
 .plist { margin: 12px 0; }
 .prow { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
 .prow.on .p-name b { color: var(--accent); }
+/* 1.22: the handle that moves a place up or down the list. It is wider than it looks, for a finger. */
+.p-drag { flex: none; align-self: stretch; width: 44px; margin: 0 -8px 0 -12px; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; padding: 0; border-radius: 12px; color: var(--text-2); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.plist.moving { -webkit-user-select: none; user-select: none; }
+.plist.moving .prow { transition: transform 0.16s ease; }
+.plist.moving .prow.held { transition: none; position: relative; z-index: 2; border-bottom-color: transparent; border-radius: 14px; background: rgba(var(--tint), 0.92); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35); }
+.plist.moving .prow.held .p-drag { color: var(--accent); cursor: grabbing; }
 .pgo { flex: 1; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 10px 4px; cursor: pointer; text-align: left; min-width: 0; border-radius: 12px; }
 .p-ic { color: var(--accent); display: inline-flex; flex: none; }
 .p-name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
