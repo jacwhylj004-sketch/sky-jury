@@ -1,6 +1,6 @@
 {
-    "build": 20,
-    "name": "1.20.0",
-    "notes": "For remote places: forecasts for all your places stay on the device and open with no signal, a quick forecast from 7 sources comes first on a weak signal, and other services step in if the main one is down. Searching by latitude and longitude works too.",
-    "shell": 2
+    "build":  21,
+    "name":  "1.21.0",
+    "notes":  "The main figures can come from your own server on the Beelink, with a switch between Server and App models and a Test server button in Settings. Until the server runs, the app shows its own average as before. The Next 2 hours card now says snow when it is snowing.",
+    "shell":  2
 }

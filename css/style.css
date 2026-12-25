@@ -68,6 +68,9 @@ h2 { font-size: 14px; font-weight: 600; margin: 0 0 10px; color: var(--text-2); 
 h3 { font-size: 16px; margin: 22px 0 8px; }
 .sub { color: var(--text-2); font-size: 13px; }
 .note { color: var(--text-2); font-size: 14px; margin: 10px 0 0; }
+.note.ai-ok::before { content: "✓ "; color: var(--good); font-weight: 700; }
+.note.ai-bad::before { content: "! "; font-weight: 700; }
+#aiTest { margin-top: 10px; }
 .note.small { font-size: 12px; margin-top: 4px; }
 a { color: var(--accent); }
 

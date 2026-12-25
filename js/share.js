@@ -11,6 +11,10 @@
  *   whose note is there makes the call and the other waits for the answer.
  * - If GitHub can't be reached, or no token is set, each device makes its own calls, as it did before 1.18.
  *
+ * 1.21: the same private file is also the mailbox between the app and the Sky Jury server (the AI, sky-jury-forecaster\server). ask() leaves
+ * a note of the places this device wants; answer() reads the finished temperatures. Both are encrypted with a key made from the GitHub
+ * token, which the server holds too.
+ *
  * get(source, lat, lon) is the only way the app reaches the two Met Office services.
  */
 (function (root) {
@@ -227,6 +231,31 @@
       });
     }
 
+    // ---- 1.21: the mailbox to and from the AI's server ----
+    function withGist(fn, again) {
+      return Promise.all([gistId(), secret("ai|" + env.token())]).then(function (a) {
+        return fn(a[0], a[1]).catch(function (e) { if (e.status !== 404 || again) throw e; note({ id: null }); return withGist(fn, true); });
+      });
+    }
+    /** test: a number the server sends back in its next answer (pong), to show that it is running. */
+    function ask(places, test) {
+      return withGist(function (id, s) {
+        return lock(s.key, { dev: me.dev, at: now(), places: places, test: test || undefined }).then(function (text) {
+          var files = {}; files[PREFIX + "ask-" + s.name + "-" + me.dev + ".txt"] = { content: text };
+          return api("/gists/" + id, { method: "PATCH", body: JSON.stringify({ files: files }) });
+        });
+      });
+    }
+    /** { at, places: [{ lat, lon, at, t0, temp: [°C for each hour from t0], st, score }] }, or null when the server has never sent anything. */
+    function answer() {
+      return withGist(function (id, s) {
+        return api("/gists/" + id).then(function (g) {
+          var f = g.files && g.files[PREFIX + "ai-" + s.name + ".txt"];
+          return f && !f.truncated ? unlock(s.key, f.content) : null;
+        });
+      });
+    }
+
     function get(name, lat, lon) {
       var src = sources[name], p = { lat: lat, lon: lon };
       if (!src.key()) return Promise.resolve(null);
@@ -250,7 +279,7 @@
     function forget(name) { env.save(sources[name].store, { places: [] }); }
     function off() { note({ id: null, error: null, okAt: null }); }
 
-    return { get: get, status: status, info: info, connect: connect, forget: forget, off: off };
+    return { get: get, ask: ask, answer: answer, status: status, info: info, connect: connect, forget: forget, off: off };
   }
 
   root.SJShare = { create: create, km: km };

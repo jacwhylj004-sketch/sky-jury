@@ -7,7 +7,7 @@
 
   // ---------- settings ----------
   // saved: other places [{name, area, lat, lon}]; useGps: the first page is where you are; page: the page showing.
-  var DEFAULTS = { temp: "C", wind: "mph", rain: "mm", press: "mb", dist: "mi", useGps: true, place: null, saved: [], page: 0, skin: 2, moKey: "", bpfKey: "", shareToken: "" };
+  var DEFAULTS = { temp: "C", wind: "mph", rain: "mm", press: "mb", dist: "mi", useGps: true, tempFrom: "server", place: null, saved: [], page: 0, skin: 2, moKey: "", bpfKey: "", shareToken: "" };
   var S = load("sj.settings", DEFAULTS);
   Object.keys(DEFAULTS).forEach(function (k) { if (S[k] === undefined) S[k] = DEFAULTS[k]; });
   if (S.place && !S.useGps && !S.saved.some(function (p) { return near(p, S.place, 1); })) S.saved.unshift(S.place); // from 1.1
@@ -238,6 +238,132 @@
   function blended(lat, lon) { return M.covers(M.byId.metoffice_blended, lat, lon) ? Share.get("blend", lat, lon) : Promise.resolve(null); }
   try { localStorage.removeItem("sj.mo2"); } catch (e) { /* the 1.17 copy */ }
 
+  /*
+   * 1.21 (Jac): the figures on the main displays (temperature, and wind, humidity, pressure and chance of rain where it does better) come from the home-made AI, which runs on Jac's own server (sky-jury-forecaster\server)
+   * and leaves them in the shared private file. With no answer under 6 hours old for a place within 3 km, the average shows, as before.
+   */
+  var AI_AGE = 6 * 3600000, AI_KM = 3, AI_TEST = 180000, AI_LOOK = 8000, aiJob = null, aiAsk = null;
+  function aiOn() { return !!(canShare() && S.shareToken && S.tempFrom !== "app"); }
+  function aiPick(c, w) { // the answer for this place, or null
+    var l = ((c && c.places) || []).filter(function (p) { return SJShare.km(p, w) <= AI_KM && Date.now() - p.at * 1000 < AI_AGE; });
+    return l.sort(function (a, b) { return SJShare.km(a, w) - SJShare.km(b, w); })[0] || null;
+  }
+  function aiSaved() { return S.saved.map(function (p) { return { name: p.name || null, lat: r3(p.lat), lon: r3(p.lon) }; }); }
+  function aiPlaces(w) { // the saved places, and where the device is
+    var g = w && w.gps && w.lat != null ? { name: null, lat: r3(w.lat), lon: r3(w.lon) } : load("sj.aiAsk", {}).gps;
+    return (g ? [g] : []).concat(aiSaved());
+  }
+  /** Tells the server which places this device shows: when they change, and otherwise once every 12 hours. */
+  function aiTell(w) {
+    var l = aiSaved(), last = load("sj.aiAsk", {});
+    var g = w && w.gps ? { name: null, lat: r3(w.lat), lon: r3(w.lon) } : last.gps || null;
+    if (g && last.gps && SJShare.km(g, last.gps) < 2) g = last.gps; // still about the same spot
+    if (w && !w.gps && !l.some(function (p) { return SJShare.km(p, w) < 1; })) return Promise.resolve();
+    var sig = JSON.stringify([l, g]);
+    if (sig === last.sig && Date.now() - last.at < 12 * 3600000) return Promise.resolve();
+    if (!aiAsk) { aiAsk = Share.ask(g ? [g].concat(l) : l).then(function () { save("sj.aiAsk", { at: Date.now(), sig: sig, gps: g }); }).catch(function () { /* next time */ }).then(function () { aiAsk = null; }); }
+    return aiAsk;
+  }
+  function aiGet(where, force) {
+    if (!aiOn() || !where || where.lat == null) return Promise.resolve(null);
+    aiTell(where);
+    var c = load("sj.ai", null);
+    if (!force && c && Date.now() - c.at < 10 * 60000 && aiPick(c.data, where)) return Promise.resolve(aiPick(c.data, where));
+    if (!aiJob) {
+      aiJob = Share.answer().then(function (d) { save("sj.ai", { at: Date.now(), data: d, error: null }); return d; }, function (e) { var o = load("sj.ai", {}); o.error = e.message; o.at = o.at || 0; save("sj.ai", o); return o.data || null; });
+      aiJob.then(function () { aiJob = null; });
+    }
+    return aiJob.then(function (d) { return aiPick(d, where); });
+  }
+  /** A new place: the server needs a minute or two, so look again while the app is open, and change the display when the answer is there. */
+  function aiWait(c, times) {
+    if (!aiOn() || c.raw.ai || !times || BG) return;
+    setTimeout(function () {
+      if (mem[c.key] !== c || document.hidden) return;
+      aiGet(c.where, true).then(function (a) {
+        if (!a) { aiWait(c, times - 1); return; }
+        aiUse(c, a);
+      });
+    }, 50000);
+  }
+  /** Puts an answer into a forecast that is already here, and into the displays if it is the one showing. */
+  function aiUse(c, a) {
+    c.raw.ai = a; keepLast(c); keep(c);
+    if (state.c && state.key === c.key && state.fetchedAt === c.at) { state.raw.ai = a; state.result = build(state.c); render(); }
+    if ($("aiState")) $("aiState").innerHTML = aiState();
+    if (isFirst(pages().find(function (p) { return p.key === c.key; }))) publishWidget(build(c), c.where);
+  }
+  function aiParts(a) { // what the server decides here, in words
+    var x = (a && a.wx) || {}, l = ["temperature"];
+    [["wind", "wind"], ["gust", "gusts"], ["dew", "humidity"], ["press", "pressure"], ["rain", "chance of rain"], ["snow", "snow"]].forEach(function (p) { if (x[p[0]] && x[p[0]].some(function (v) { return v != null; })) l.push(p[1]); });
+    return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0];
+  }
+  function aiState() { // one line: what the figures on the screen come from
+    var c = load("sj.ai", {}), a = state.result && state.result.ai;
+    if (S.tempFrom === "app") return "Everything is the average of the app's own forecast sources.";
+    if (a) return "From your server here: " + aiParts(a) + ". Worked out " + aiMins(a.at * 1000) + ".";
+    return (c.error ? "Can't read your server's forecast: " + esc(friendly(c.error)) + ". " : c.data ? "Your server has no recent forecast for this place. " : "Nothing from your server yet. ") + "The app's own average is showing.";
+  }
+  function aiMins(ms) { var m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? "less than a minute ago" : m < 60 ? m + (m === 1 ? " minute ago" : " minutes ago") : "at " + clockDay(ms); }
+  function aiPanel() {
+    if (!canShare()) return '<p class="note">Install the newest Sky Jury app to use your server.</p>';
+    if (!S.shareToken) return '<p class="note">To use your server, paste the GitHub token it has. It is the same one that shares forecasts between devices. <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Sky%20Jury" target="_blank" rel="noopener">Make one</a> if you have none.</p><input type="password" id="aiToken" placeholder="Paste your GitHub token" aria-label="GitHub token" autocomplete="off"><button type="button" class="btn" id="aiOn">Connect</button><p class="note" id="aiMsg" aria-live="polite"></p>';
+    var a = state.result && state.result.ai;
+    var g = ((a && a.score) || []).filter(function (x) { return x.n >= 100; }), f = function (d) { return (S.temp === "F" ? d * 1.8 : d).toFixed(1) + "°"; };
+    return '<p class="note" id="aiState">' + aiState() + '</p><button type="button" class="btn ghost" id="aiTest">Test server</button><div id="aiTestMsg" aria-live="polite"></div>' +
+      '<details class="fold" id="aiSec"><summary>How your server decides</summary><div class="fold-body"><p class="note">Its AI starts from the weather models, then corrects them using airport measurements and how wrong each has been lately. It only decides what it has been shown to do better than the average. The rest stays the average of every source.</p>' +
+      (a && a.st && a.st.length ? '<p class="note">Measurements used here: ' + a.st.map(function (x) { return esc(x.name); }).join(", ") + ".</p>" : "") +
+      (g.length ? '<table class="mtable"><thead><tr><th>Average miss, last 30 days</th><th>Server</th><th>App</th></tr></thead><tbody>' + g.map(function (x) {
+        return "<tr><td>" + x.hours[0] + " to " + x.hours[1] + " hours ahead</td><td>" + f(x.ai) + "</td><td>" + f(x.average) + "</td></tr>";
+      }).join("") + '</tbody></table><p class="note">Measured at ' + esc(a.st[0].name) + ".</p>" : "") + "</div></details>";
+  }
+  /** The other choice in Settings: every display changes at once; the server's forecast is fetched if it isn't here yet. */
+  function aiSwitch(v) {
+    S.tempFrom = v; saveSettings();
+    if (state.c) { state.result = build(state.c); render(); if (isFirst(page())) publishWidget(state.result, state.where); }
+    return aiFill(state.c);
+  }
+  /** Gets the server's temperatures for a forecast that came without them. */
+  function aiFill(c) {
+    if (!aiOn() || !c || !c.raw || c.raw.ai || !c.where) return Promise.resolve();
+    return aiGet(c.where).then(function (a) {
+      if (!a) aiWait(c, 4);
+      else if (state.c === c && aiOn()) aiUse(c, a);
+    });
+  }
+  /** Test server: leaves a note that only a running server can answer, and waits for the answer. The server looks once a minute. */
+  function aiTest() {
+    var box = $("aiTestMsg"), b = $("aiTest"), began = Date.now(), lines = [], w = state.where;
+    function show(kind, text) { lines.push('<p class="note ai-' + kind + '">' + text + "</p>"); box.innerHTML = lines.join(""); }
+    function swap(kind, text) { lines.pop(); show(kind, text); }
+    function done() { b.disabled = false; b.textContent = "Test again"; if ($("aiState")) $("aiState").innerHTML = aiState(); }
+    b.disabled = true; b.textContent = "Testing…"; box.innerHTML = "";
+    show("wait", "Connecting to GitHub, where your server leaves its forecast…");
+    return Share.answer().then(function (d) {
+      swap("ok", "GitHub is working.");
+      if (!d) show("bad", "Your server has never sent a forecast.");
+      else {
+        show(Date.now() - d.at * 1000 < 75 * 60000 ? "ok" : "bad", "The last forecast from your server came " + aiMins(d.at * 1000) + ".");
+      }
+      show("wait", "Asking your server to answer now. This can take up to 3 minutes…");
+      return Share.ask(aiPlaces(w), began).then(function look() {
+        if (!box.isConnected) return null;
+        if (Date.now() - began > AI_TEST) { swap("bad", "Your server didn't answer. Check that it is on and connected to the internet. The app uses its last forecast for up to 6 hours, then the app's own average."); return null; }
+        return new Promise(function (r) { setTimeout(r, AI_LOOK); }).then(Share.answer).then(function (n) {
+          if (!n || (n.pong || []).indexOf(began) < 0) return look();
+          save("sj.ai", { at: Date.now(), data: n, error: null });
+          var a = w && w.lat != null ? aiPick(n, w) : null, c = state.c;
+          if (a && c && aiOn() && near(c.where, w, AI_KM)) aiUse(c, a);
+          else if (!a && c) aiWait(c, 4);
+          if (!box.isConnected) return null;
+          swap("ok", "Your server answered in " + Math.round((Date.now() - began) / 1000) + " seconds. It's working.");
+          if (w) show(a ? "ok" : "wait", a ? "It has a forecast for this place." : "It is still working out this place. That takes a minute or two.");
+          return null;
+        });
+      });
+    }).catch(function (e) { if (box.isConnected) swap("bad", esc(friendly(e)) + "."); }).then(function () { if (box.isConnected) done(); });
+  }
+
   // DWD MOSMIX: the nearest weather station within 30 km and 120 m of height, or else (1.19) within 50 km and 250 m, kept for 3 hours (DWD makes a new one every 6).
   function mosmix(lat, lon, elev) {
     if (!has("kmz")) return Promise.resolve(null);
@@ -357,7 +483,9 @@
     if (raw.bpf && !raw.bpf.far) members.push(E.fromBlended(raw.bpf, om.grid));
     if (raw.mos) members.push(E.fromMosmix(raw.mos.xml, om.grid, raw.mos.station));
     tz = om.grid.tz;
-    var res = E.consensus(om.grid, members, { at: c.at / 1000, km: c.km });
+    var ai = S.tempFrom !== "app" ? raw.ai : null; // 1.21: the AI's figures instead of the average, where its server has sent them
+    var res = E.consensus(om.grid, members, { at: c.at / 1000, km: c.km, wx: ai && ai.wx });
+    E.useAI(res, ai);
     res.moPlace = placeMo; res.station = raw.mos ? raw.mos.station : null;
     res.astro = raw.astro && raw.astro.daily ? raw.astro.daily : c.where && c.where.lat != null ? Off.sun(c.where.lat, c.where.lon, om.grid.times.filter(function (t) { return +hh(t) === 0; })) : null;
     res.astroH = raw.astro && raw.astro.hourly ? raw.astro.hourly : null;
@@ -393,6 +521,7 @@
       astro: astro(la, lo).catch(none), metno: metno(la, lo), mo: what.kept ? null : metOffice(la, lo),
       m15: what.kept ? null : minutely(la, lo).catch(none), cams: cams(la, lo).catch(none),
       ens: ensemble(la, lo).catch(none), bpf: what.kept ? null : blended(la, lo),
+      ai: aiGet(where),
       mos: om.then(function (j) { return mosmix(la, lo, j.elevation); }, function () { return mosmix(la, lo, null); }),
       near: what.kept ? null : om.then(function (j) { return nearby(la, lo, j.elevation); }).catch(none)
     };
@@ -523,7 +652,7 @@
         try { apply(c); state.offline = state.quick = false; render(); } catch (e) { state.result = null; }
       });
     }
-    if (!force && mc && !mc.lite && !mc.quick && Date.now() - mc.at < 20 * 60000) { if (Date.now() - (mc.m15At || 0) > 10 * 60000) refreshNowcast(); soon(); return; }
+    if (!force && mc && !mc.lite && !mc.quick && Date.now() - mc.at < 20 * 60000) { if (Date.now() - (mc.m15At || 0) > 10 * 60000) refreshNowcast(); aiFill(mc); soon(); return; }
 
     state.busy = true; state.error = null; state.lost = false; began = Date.now(); spin(true);
     var at = null;
@@ -574,6 +703,7 @@
       apply(c); state.offline = false;
       state.busy = false;
       render();
+      aiWait(c, 4);
       if (!c.quick && !c.without) soon();
     }).catch(function (e) {
       if (my !== token) return;
@@ -1580,6 +1710,7 @@
       '<button type="button" class="btn ghost" id="openPlaces">Places (' + pages().length + ")</button>" +
       (R0 && R0.hours.length ? '<h3 id="confSec">How sure is it?</h3>' + confidenceHtml(R0, H0) +
         '<details class="fold" id="jurySec"><summary>The jury <span class="sub">' + juryCount(R0) + "</span></summary><div class=\"fold-body\">" + juryHtml(R0, H0) + "</div></details>" : "") +
+      '<h3 id="serverSec">Forecast from</h3><div id="fromBox">' + seg("tempFrom", [["server", "Server"], ["app", "App models"]]) + '</div><div id="aiBox">' + aiPanel() + "</div>" +
       "<h3>Units</h3>" +
       '<div id="unitBox">' +
       '<div class="unit-row"><span>Temperature</span>' + seg("temp", [["C", "°C"], ["F", "°F"]]) + "</div>" +
@@ -1595,8 +1726,8 @@
       (watchInfo() ? '<details class="fold" id="watchSec"><summary>Garmin watch <span class="sub" id="watchSub"></span></summary><div class="fold-body" id="watchBox"></div></details>' : "") +
       "<h3>App updates</h3>" + '<div id="updates"></div>' +
       '<details class="fold" id="aboutSec"><summary>About</summary><div class="fold-body">' +
-      '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. " +
-      "Confidence comes from how closely the sources agree. The next-2-hours rain uses the high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name. It also goes to postcodes.io for your postcode, and so does a postcode you search for. With sharing on, it is also in the encrypted file in your own GitHub account.</p>" +
+      '<p class="note">Sky Jury asks up to ' + M.all.length + " forecast sources for your exact spot, leaves out the ones far from the rest, and averages the others, giving more say to the most accurate models. With your server chosen in Settings, its AI decides the temperature and whatever else it does better. " +
+      "Confidence comes from how closely the sources agree. The next-2-hours rain uses the high-detail models that run every 15 minutes or every hour. Your location only goes to the weather services and to BigDataCloud for the place name. It also goes to postcodes.io for your postcode, and so does a postcode you search for. With sharing or your server on, it is also in the encrypted file in your own GitHub account.</p>" +
       '<p class="note credits">' + credits() + "</p></div></details>";
     openSheet("Settings", html, function () {
       updatePanel();
@@ -1632,6 +1763,22 @@
         Share.connect(t).then(function () { S.shareToken = t; saveSettings(); if (storeKeys()) refresh(true); showSettings("mo"); })
           .catch(function (e) { b.disabled = false; msg.textContent = friendly(e) + "."; });
       });
+      function aiButtons() {
+        if ($("aiTest")) $("aiTest").addEventListener("click", aiTest);
+        if ($("aiOn")) $("aiOn").addEventListener("click", aiConnect);
+      }
+      $("fromBox").addEventListener("change", function (e) {
+        var draw = function () { if ($("aiBox") && !($("aiTest") && $("aiTest").disabled)) { $("aiBox").innerHTML = aiPanel(); aiButtons(); } };
+        aiSwitch(e.target.value).then(draw); draw();
+      });
+      function aiConnect() {
+        var t = $("aiToken").value.replace(/\s+/g, ""), b = $("aiOn"), msg = $("aiMsg");
+        if (!t) { msg.textContent = "Paste a token first."; return; }
+        b.disabled = true; msg.textContent = "Connecting…";
+        Share.connect(t).then(function () { S.shareToken = t; saveSettings(); $("aiBox").innerHTML = aiPanel(); aiButtons(); refresh(true); })
+          .catch(function (e) { b.disabled = false; msg.textContent = friendly(e) + "."; });
+      }
+      aiButtons();
       if ($("shareOff")) $("shareOff").addEventListener("click", function () { S.shareToken = ""; saveSettings(); Share.off(); showSettings("mo"); });
       widgetPanel();
       watchPanel();

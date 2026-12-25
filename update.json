@@ -1,8 +1,8 @@
 {
-    "build":  20,
-    "name":  "1.20.0",
+    "build":  21,
+    "name":  "1.21.0",
     "shell":  2,
-    "notes":  "For remote places: forecasts for all your places stay on the device and open with no signal, a quick forecast from 7 sources comes first on a weak signal, and other services step in if the main one is down. Searching by latitude and longitude works too.",
+    "notes":  "The main figures can come from your own server on the Beelink, with a switch between Server and App models and a Test server button in Settings. Until the server runs, the app shows its own average as before. The Next 2 hours card now says snow when it is snowing.",
     "files":  [
                   {
                       "path":  "index.html",
@@ -16,18 +16,18 @@
                   },
                   {
                       "path":  "sw.js",
-                      "sha256":  "840de83acd26de93a0ecaf720c66bc6498bc690fbcbefb08dcc92b7a0915d9f9",
-                      "size":  1464
+                      "sha256":  "c76bed6a50b4879be8f2060d1049a798c4abefb5374f444c33efa968d437266a",
+                      "size":  1466
                   },
                   {
                       "path":  "version.json",
-                      "sha256":  "c196bcb29df148e79af257b2dc4716e630b9ba51106b4edecdc9d1f80e42d738",
-                      "size":  328
+                      "sha256":  "9187453d7438307c6cad2ef4172a744b3c8c6f014468676ce1695ded5c1ee369",
+                      "size":  347
                   },
                   {
                       "path":  "css/style.css",
-                      "sha256":  "19c08d19ed73983dfe01595422844781f313ac815e73f891ced9c7cc8e45b25c",
-                      "size":  30887
+                      "sha256":  "fef2762ce2f7a0e6bf836c5eaf563a9d480b96e28a2f5fc503c3428c30273c70",
+                      "size":  31054
                   },
                   {
                       "path":  "icons/icon-192.png",
@@ -51,8 +51,8 @@
                   },
                   {
                       "path":  "js/app.js",
-                      "sha256":  "34efdb9ce70de67eeaf1423adca4a80a0859ac09b29d0cf5cf329e4688d52371",
-                      "size":  151159
+                      "sha256":  "57e0e340f400afb23514277bdd3aed7ae6b7e9cbdb29d59dc8b0ee6c2455ebf0",
+                      "size":  162664
                   },
                   {
                       "path":  "js/chart.js",
@@ -61,8 +61,8 @@
                   },
                   {
                       "path":  "js/engine.js",
-                      "sha256":  "d1b404ba67b3b1a31291218b1ead1ff44c37a08a9e97a784874f73df42daf284",
-                      "size":  54258
+                      "sha256":  "5c4c03509e2f1b8497b872ac6369cfdc6205a8f7c8e0238b439d3c8f842fe72e",
+                      "size":  59654
                   },
                   {
                       "path":  "js/icons.js",
@@ -86,8 +86,8 @@
                   },
                   {
                       "path":  "js/share.js",
-                      "sha256":  "726de7d15eb09727fb164d9c2d72fa5107e42dee28494fc15105edd977e8161a",
-                      "size":  15331
+                      "sha256":  "6106c85e7105a236132293d339e0519ebc5eb8bd45e13e307cb529e5cf8fb393",
+                      "size":  16981
                   },
                   {
                       "path":  "js/sky.js",

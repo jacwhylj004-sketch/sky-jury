@@ -94,7 +94,7 @@
   }
 
   /** One code for the hour from the combined numbers and the sources' own codes. */
-  function consensusCode(pop, amount, cloud, codes) {
+  function consensusCode(pop, amount, cloud, codes, snow) { // snow: the AI's chance that what falls is snow, 0 to 1 (1.21)
     var wet = 0, kinds = { thunder: 0, snow: 0, freezing: 0, showers: 0, rain: 0, drizzle: 0 }, fog = 0, all = 0;
     codes.forEach(function (c) {
       var g = group(c.v); all += c.w;
@@ -104,7 +104,8 @@
     if (pop >= 50 && amount >= 0.05 && wet > 0) {
       var level = amount < 0.5 ? 0 : amount < 4 ? 1 : 2;
       if (kinds.thunder >= 0.3 * wet) return 95;
-      if (kinds.snow >= 0.5 * wet) return [71, 73, 75][level];
+      if (snow != null) { wet -= kinds.snow; kinds.snow = 0; if (wet <= 0) { kinds.rain = 1; wet = 1; } }
+      if (snow != null ? snow >= 0.5 : kinds.snow >= 0.5 * wet) return [71, 73, 75][level];
       if (kinds.freezing >= 0.5 * wet) return level ? 67 : 66;
       if (kinds.drizzle > kinds.rain + kinds.showers && level === 0) return 53;
       if (kinds.showers >= kinds.rain) return [80, 81, 82][level];
@@ -565,7 +566,8 @@
       H.pop = ens != null && frac != null ? 0.6 * ens + 0.4 * frac * 100 : ens != null ? ens : frac != null ? frac * 100 : null;
 
       var codes = collect(used, "weather_code", i, lead);
-      H.code = consensusCode(H.pop || 0, H.precip || 0, H.cloud, codes);
+      if (opts.wx) { H.codes = codes; aiWeather(H, opts.wx); } // 1.21: the server's wind, humidity, pressure and chance of rain
+      H.code = consensusCode(H.pop || 0, H.precip || 0, H.cloud, codes, H.snowAI);
 
       var cT = scoreSpread(rt.sd, 1.5), cR = H.pop == null ? 60 : scoreRain(H.pop), cW = H.windSd == null ? 60 : scoreSpread(H.windSd, 6);
       var conf = 0.4 * cT + 0.4 * cR + 0.2 * cW;
@@ -610,7 +612,7 @@
       if (!ahead.length) ahead = idxs;
       var isAhead = {};
       ahead.forEach(function (i) { isAhead[i] = true; });
-      var st = spanStats(members, idxs, ahead, lead);
+      var st = aiSpan(spanStats(members, idxs, ahead, lead), ahead.map(function (i) { return hourByIndex[i]; }));
       if (!st) return;
       var rSum = st.rSum, pop = st.pop;
 
@@ -655,7 +657,7 @@
         if (span.length < 3) return null;
         // rain is labelled by the end of its hour, so the first hour's rain fell before this part began
         var wet = span.slice(1), left = wet.filter(function (i) { return grid.times[i] > now; }), use = left.length ? left : wet;
-        var s = spanStats(members, span, use, Math.max(0, (grid.times[span[0]] - from) / 3600 + 6));
+        var s = aiSpan(spanStats(members, span, use, Math.max(0, (grid.times[span[0]] - from) / 3600 + 6)), use.map(function (i) { return hourByIndex[i]; }));
         if (!s) return null;
         var o = spanResult(s, trust);
         o.code = spanPicture(s, use.map(function (i) { return hourByIndex[i]; }).filter(Boolean));
@@ -703,6 +705,89 @@
     var frac = allW ? wetW / allW * 100 : null, ens = ppW ? ppS / ppW : null;
     return { per: per, rMax: pick("max", 0.8), rMin: pick("min", 0.8), rSum: pick("sum", FLOOR.precipitation, Math.log1p), rGust: pick("gust", 6), rWind: pick("wind", 4),
       pop: frac != null && ens != null ? 0.5 * frac + 0.5 * ens : frac != null ? frac : ens };
+  }
+
+  // ---------- the AI's wind, humidity, pressure and chance of rain (1.21) ----------
+  /**
+   * x: the server's answer, { t0, t1 (its newest measurement), wind, gust, dew, press, rain (%), snow (%: how likely what falls is snow) } by the hour, with only the figures it does better
+   * than the average. They count in full up to 60 hours ahead, then the average takes over again by 84. The average stays in H.was.
+   * Chance of rain: part (0 to 1) says how much the AI counts next to the chance from the sources' own groups of forecasts; the server learns it.
+   */
+  function aiWeather(H, x) {
+    var i = (H.t - x.t0) / 3600, part = Math.min(1, (84 - (H.t - x.t1) / 3600) / 24), was = {};
+    if (!(part > 0)) return;
+    function mix(k, name) {
+      var v = x[name] && x[name][i];
+      if (v == null || isNaN(v) || H[k] == null) return;
+      if (k === "pop" && H.popEnsemble != null) { var a = x.part == null ? 0.4 : x.part; v = (1 - a) * H.popEnsemble + a * v; }
+      was[k] = H[k]; H[k] = part * v + (1 - part) * H[k];
+    }
+    mix("wind", "wind"); mix("gust", "gust"); mix("dew", "dew"); mix("pressure", "press"); mix("pop", "rain");
+    var sn = x.snow && x.snow[i];
+    if (sn != null && part >= 0.5) H.snowAI = sn / 100;
+    if (!Object.keys(was).length) return;
+    if (H.gust != null && H.gust < H.wind) { if (was.gust == null) was.gust = H.gust; H.gust = H.wind; }
+    if (H.feels != null) { was.feels = H.feels; H.feels += (was.dew != null ? 0.33 * (vapour(H.dew) - vapour(was.dew)) : 0) - (was.wind != null ? 0.7 * (H.wind - was.wind) / 3.6 : 0); } // Steadman's formula
+    H.was = was;
+  }
+  function vapour(dew) { return 6.105 * Math.exp(17.27 * dew / (237.7 + dew)); } // hPa
+  /** Humidity from the AI's dew point and whichever temperature is showing. */
+  function aiHumidity(H) {
+    if (!H.was || H.was.dew == null || H.temp == null) return;
+    if (H.dew > H.temp) H.dew = H.temp;
+    if (H.was.humidity == null) H.was.humidity = H.humidity;
+    H.humidity = Math.min(100, 100 * vapour(H.dew) / vapour(H.temp));
+  }
+  /** Moves a day's or a night's wind, gusts and chance of rain by as much as its hours moved. */
+  function aiSpan(s, hours) {
+    var L = hours.filter(function (H) { return H && H.was; });
+    if (!s || !L.length || L.length < 0.75 * hours.length) return s;
+    function top(k, before) { var m = null; hours.forEach(function (H) { var v = H && (before && H.was && H.was[k] != null ? H.was[k] : H[k]); if (v != null) m = m == null ? v : Math.max(m, v); }); return m; }
+    [["rWind", "wind"], ["rGust", "gust"]].forEach(function (p) {
+      if (!s[p[0]] || !L.some(function (H) { return H.was[p[1]] != null; })) return;
+      s[p[0]] = Object.assign({}, s[p[0]], { mean: Math.max(0, s[p[0]].mean + top(p[1]) - top(p[1], true)) });
+    });
+    if (s.rWind && s.rGust && s.rGust.mean < s.rWind.mean) s.rGust = Object.assign({}, s.rGust, { mean: s.rWind.mean });
+    if (s.pop != null && L.some(function (H) { return H.was.pop != null; })) {
+      var a = 0, b = 0;
+      hours.forEach(function (H) { if (!H || H.pop == null) return; b += H.pop / 100; a += (H.was && H.was.pop != null ? H.was.pop : H.pop) / 100; });
+      var r = Math.max(0.3, Math.min(3, (b + 0.02) / (a + 0.02)));
+      s.pop = Math.max(top("pop"), 100 * (1 - Math.pow(1 - Math.min(0.995, s.pop / 100), r))); // never under its wettest hour
+    }
+    return s;
+  }
+
+  // ---------- the AI's temperatures (1.21) ----------
+  /**
+   * Puts the AI's temperatures (a: the server's answer for this place, { at, t0, temp }) in place of the average, for the hours and days it
+   * covers. Everything else stays as it is: confidence and what each source says. The average is kept as avg.
+   */
+  function useAI(R, a) {
+    if (!a || !a.temp) return R;
+    var by = {}, n = 0;
+    if (a.wx) R.ai = a;
+    R.hours.forEach(function (H) {
+      var v = a.temp[(H.t - a.t0) / 3600];
+      if (v == null || isNaN(v)) return;
+      H.avg = H.temp; H.temp = v; H.ai = true; n++;
+      if (H.feels != null) H.feels += v - H.avg;
+      if (H.dew != null && H.dew > v) H.dew = v;
+    });
+    R.hours.forEach(aiHumidity);
+    if (!n) return R;
+    function span(o, list) {
+      if (!o || !list.length || list.filter(function (H) { return H.ai; }).length < 0.75 * list.length) return;
+      var t = list.map(function (H) { return H.temp; });
+      o.avgMax = o.max; o.avgMin = o.min; o.ai = true;
+      o.max = Math.max.apply(null, t); o.min = Math.min.apply(null, t);
+    }
+    R.hours.forEach(function (H) { (by[H.local.date] = by[H.local.date] || []).push(H); });
+    R.days.forEach(function (d) {
+      span(d, by[d.date] || []);
+      ["day", "night"].forEach(function (p) { if (d[p]) span(d[p], R.hours.filter(function (H) { return H.t >= d[p].from && H.t <= d[p].to; })); });
+    });
+    R.ai = a;
+    return R;
   }
 
   // ---------- what each source expects (1.18) ----------
@@ -878,7 +963,7 @@
         if (r.dropped[p.id]) return;
         allW += p.w; if (p.v >= NOW_WET) wetW += p.w;
         var sn = m["snowfall_" + p.id];
-        if (sn && sn[i] != null && p.v >= NOW_WET) { snowAll += p.w; if (sn[i] * 0.7 >= p.v * 0.5) snowW += p.w; } // 1 cm of snow is about 0.7 mm of water
+        if (sn && sn[i] != null && p.v >= NOW_WET) { snowAll += p.w; if (sn[i] / 0.7 >= p.v * 0.5) snowW += p.w; } // Open-Meteo: 7 cm of snow is 10 mm of water, so 1 cm is about 1.43 mm (the wrong way round before 1.21)
       });
       out.push({ t: t, rate: Math.max(0, r.mean) * 4, chance: allW ? wetW / allW * 100 : 0, snow: snowAll ? snowW / snowAll : 0, n: items.length,
         values: pts.map(function (p) { return { id: p.id, rate: p.v * 4, out: !!r.dropped[p.id] }; }) });
@@ -928,7 +1013,7 @@
     return MED[Math.max(0, Math.min(5, (skin || 2) - 1))] / (uv * 1.5);
   }
 
-  var api = { robust: robust, wmedian: wmedian, circularMean: circularMean, group: group, consensusCode: consensusCode,
+  var api = { useAI: useAI, aiWeather: aiWeather, tally: tally, robust: robust, wmedian: wmedian, circularMean: circularMean, group: group, consensusCode: consensusCode,
     fromOpenMeteo: fromOpenMeteo, fromEnsemble: fromEnsemble, fromMetNo: fromMetNo, fromMetOffice: fromMetOffice, metnoCode: metnoCode,
     fromBlended: fromBlended, bpfCompact: bpfCompact, chanceOver: chanceOver, fromMosmix: fromMosmix, fromNearby: fromNearby, nearScale: nearScale, mosmixTrim: mosmixTrim, sourceSays: sourceSays, split: split,
     gridWithout: gridWithout, keptTrust: keptTrust, consensus: consensus, label: label, dayFormatter: dayFormatter, picture: picture,
